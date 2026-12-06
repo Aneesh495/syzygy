@@ -21,7 +21,7 @@ build:
 
 c-lib:
 	@mkdir -p dist/build
-	$(CC) $(CFLAGS) $(SHLIB_LDFLAGS) c/syzygy_kernel.c -o dist/build/libsyzygy_c.$(SHLIB_EXT)
+	$(CC) $(CFLAGS) $(SHLIB_LDFLAGS) c/syzygy_kernel.c -o dist/build/libsyzygy_c.$(SHLIB_EXT) -lm
 
 test:
 	@mkdir -p bin dist/build
@@ -35,7 +35,7 @@ bench:
 
 bench-c:
 	@mkdir -p bin
-	$(CC) $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel
+	$(CC) $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel -lm
 	./bin/bench_kernel
 
 check-dashes:
