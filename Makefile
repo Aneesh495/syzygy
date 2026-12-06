@@ -35,7 +35,7 @@ bench:
 
 bench-c:
 	@mkdir -p bin
-	$(CC) $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel -lm
+	$(CC) $(CPPFLAGS) -D_POSIX_C_SOURCE=200809L $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel -lm
 	./bin/bench_kernel
 
 check-dashes:
