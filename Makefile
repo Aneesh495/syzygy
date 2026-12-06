@@ -3,7 +3,15 @@ GHCFLAGS ?= -O2 -Wall -Wcompat -i src -i app -i test -i bench -outputdir dist/bu
 CC ?= clang
 CFLAGS ?= -O3 -fPIC -Wall -Wextra -std=c11
 
-.PHONY: all build c-lib test bench check-dashes clean repl
+ifeq ($(shell uname -s),Darwin)
+SHLIB_EXT := dylib
+SHLIB_LDFLAGS := -dynamiclib
+else
+SHLIB_EXT := so
+SHLIB_LDFLAGS := -shared
+endif
+
+.PHONY: all build c-lib test bench bench-c check-dashes clean repl
 
 all: check-dashes c-lib build test
 
@@ -13,8 +21,7 @@ build:
 
 c-lib:
 	@mkdir -p dist/build
-	$(CC) $(CFLAGS) -shared c/syzygy_kernel.c -o dist/build/libsyzygy_c.dylib 2>/dev/null || \
-	$(CC) $(CFLAGS) -shared c/syzygy_kernel.c -o dist/build/libsyzygy_c.so 2>/dev/null || true
+	$(CC) $(CFLAGS) $(SHLIB_LDFLAGS) c/syzygy_kernel.c -o dist/build/libsyzygy_c.$(SHLIB_EXT) -lm
 
 test:
 	@mkdir -p bin dist/build
@@ -28,7 +35,7 @@ bench:
 
 bench-c:
 	@mkdir -p bin
-	$(CC) $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel
+	$(CC) $(CPPFLAGS) -D_POSIX_C_SOURCE=200809L $(CFLAGS) c/bench_kernel.c c/syzygy_kernel.c -o bin/bench_kernel -lm
 	./bin/bench_kernel
 
 check-dashes:
