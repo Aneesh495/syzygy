@@ -61,6 +61,7 @@ def run_bench():
     print(f"{'System':<28} | {'Order':<8} | {'Generators':<10} | {'Status':<10} | {'Time (ms)':<10}")
     print("-" * 72)
 
+    failures = 0
     for sys_entry in BENCHMARK_SYSTEMS:
         name = sys_entry["name"]
         order = sys_entry["order"]
@@ -75,18 +76,25 @@ def run_bench():
 
         t0 = time.perf_counter()
         try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+            subprocess.run(cmd, capture_output=True, text=True, check=True)
             t1 = time.perf_counter()
             elapsed_ms = (t1 - t0) * 1000.0
             status = "OK"
-        except Exception as e:
-            elapsed_ms = 0.0
+        except (OSError, subprocess.CalledProcessError) as e:
+            failures += 1
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
             status = "FAIL"
+            detail = getattr(e, "stderr", None)
+            print(f"{name}: {detail.strip() if detail and detail.strip() else e}", file=sys.stderr)
 
         print(f"{name:<28} | {order:<8} | {len(polys):<10} | {status:<10} | {elapsed_ms:>9.2f}")
 
     print("-" * 72)
-    print("Benchmark complete. All systems converged within degree bounds.")
+    if failures:
+        print(f"Benchmark failed: {failures}/{len(BENCHMARK_SYSTEMS)} commands failed.", file=sys.stderr)
+        return 1
+    print("Benchmark complete. All benchmark commands exited successfully.")
+    return 0
 
 if __name__ == "__main__":
-    run_bench()
+    sys.exit(run_bench())
