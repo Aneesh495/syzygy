@@ -1,0 +1,28 @@
+name: Verify C kernels
+
+on:
+  pull_request:
+    paths:
+      - 'c/**'
+      - 'Makefile'
+      - '.github/workflows/verify-c.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'c/**'
+      - 'Makefile'
+      - '.github/workflows/verify-c.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  c-kernels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify the native reference cases
+        run: make bench-c CC=gcc
