@@ -123,15 +123,41 @@ void sparse_matrix_free(sparse_matrix_t *mat) {
 }
 
 void sparse_matrix_append_entry(sparse_matrix_t *mat, size_t row, uint32_t col, ff_elem_t val) {
-    if (row >= mat->num_rows || val == 0) return;
+    if (row >= mat->num_rows || col >= mat->num_cols) return;
+    val %= mat->prime;
+    if (val == 0) return;
     sparse_row_t *r = &mat->rows[row];
+
+    /* Elimination merges sorted rows. Keep one nonzero value per column. */
+    size_t lo = 0, hi = r->length;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (r->entries[mid].col_idx < col) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < r->length && r->entries[lo].col_idx == col) {
+        ff_elem_t sum = (ff_elem_t)(((uint64_t)r->entries[lo].val + val) % mat->prime);
+        if (sum != 0) {
+            r->entries[lo].val = sum;
+        } else {
+            memmove(r->entries + lo, r->entries + lo + 1,
+                    (r->length - lo - 1) * sizeof(sparse_entry_t));
+            r->length--;
+        }
+        return;
+    }
     if (r->length >= r->capacity) {
         size_t new_cap = (r->capacity == 0) ? 8 : r->capacity * 2;
-        r->entries = (sparse_entry_t *)realloc(r->entries, new_cap * sizeof(sparse_entry_t));
+        sparse_entry_t *entries = realloc(r->entries, new_cap * sizeof(sparse_entry_t));
+        if (!entries) abort(); /* A partial row would produce an incorrect rank. */
+        r->entries = entries;
         r->capacity = new_cap;
     }
-    r->entries[r->length].col_idx = col;
-    r->entries[r->length].val = val % mat->prime;
+    if (lo < r->length) {
+        memmove(r->entries + lo + 1, r->entries + lo,
+                (r->length - lo) * sizeof(sparse_entry_t));
+    }
+    r->entries[lo] = (sparse_entry_t){ .col_idx = col, .val = val };
     r->length++;
 }
 

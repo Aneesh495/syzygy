@@ -82,7 +82,8 @@ sparse_matrix_t *sparse_matrix_create(size_t rows, size_t cols, ff_elem_t prime)
 /* Frees all resources associated with a sparse matrix */
 void sparse_matrix_free(sparse_matrix_t *mat);
 
-/* Adds an entry to a row in the sparse matrix */
+/* Adds a coefficient modulo prime, in any order. Repeated coordinates sum;
+ * zero coefficients and coordinates outside the matrix are ignored. */
 void sparse_matrix_append_entry(sparse_matrix_t *mat, size_t row, uint32_t col, ff_elem_t val);
 
 /*

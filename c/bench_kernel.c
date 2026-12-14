@@ -15,6 +15,28 @@ static double get_time_sec(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+static void verify_sparse_assembly(void) {
+    sparse_matrix_t *mat = sparse_matrix_create(2, 3, 7);
+    /* Two copies of [1, 2, 0], assembled in different orders. */
+    sparse_matrix_append_entry(mat, 0, 1, 2);
+    sparse_matrix_append_entry(mat, 0, 0, 1);
+    sparse_matrix_append_entry(mat, 1, 0, 1);
+    sparse_matrix_append_entry(mat, 1, 1, 2);
+    assert(sparse_matrix_gaussian_elimination(mat) == 1);
+    sparse_matrix_free(mat);
+
+    mat = sparse_matrix_create(2, 3, 7);
+    sparse_matrix_append_entry(mat, 0, 2, 7); /* zero modulo 7 */
+    sparse_matrix_append_entry(mat, 0, 1, 3);
+    sparse_matrix_append_entry(mat, 0, 1, 4); /* cancel */
+    sparse_matrix_append_entry(mat, 0, 3, 5); /* outside the matrix */
+    sparse_matrix_append_entry(mat, 1, 1, 9); /* reduce to 2 */
+    assert(mat->rows[0].length == 0);
+    assert(mat->rows[1].length == 1 && mat->rows[1].entries[0].val == 2);
+    assert(sparse_matrix_gaussian_elimination(mat) == 1);
+    sparse_matrix_free(mat);
+}
+
 int main(void) {
     printf("=== Syzygy C Kernel Benchmark & Verification ===\n");
 
@@ -36,6 +58,7 @@ int main(void) {
 
     /* 2. Benchmark finite field sparse Gaussian elimination */
     printf("[2/3] Benchmarking sparse Macaulay matrix elimination (F4 kernel)...\n");
+    verify_sparse_assembly();
     size_t rows = 500;
     size_t cols = 600;
     ff_elem_t p = 65521; /* Largest 16-bit prime */
