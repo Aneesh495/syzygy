@@ -271,7 +271,8 @@ void csr_spmv(const csr_matrix_t *mat, double alpha, const double *x, double bet
         for (uint32_t k = start; k < end; ++k) {
             dot += mat->values[k] * x[mat->col_idx[k]];
         }
-        y[i] = alpha * dot + beta * y[i];
+        double result = alpha * dot;
+        y[i] = beta == 0.0 ? result : result + beta * y[i];
     }
 }
 
