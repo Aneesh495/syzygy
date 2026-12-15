@@ -112,7 +112,7 @@ void csr_matrix_free(csr_matrix_t *mat);
 
 /*
  * Sparse matrix-vector multiplication for Sheaf Laplacians:
- * y = alpha * A * x + beta * y
+ * y = alpha * A * x + beta * y. When beta is zero, y is output-only.
  */
 void csr_spmv(const csr_matrix_t *mat, double alpha, const double *x, double beta, double *y);
 
