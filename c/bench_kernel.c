@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <math.h>
 #include <time.h>
 
 static double get_time_sec(void) {
@@ -35,6 +36,19 @@ static void verify_sparse_assembly(void) {
     assert(mat->rows[1].length == 1 && mat->rows[1].entries[0].val == 2);
     assert(sparse_matrix_gaussian_elimination(mat) == 1);
     sparse_matrix_free(mat);
+}
+
+static void verify_spmv_overwrite(void) {
+    uint32_t rows[] = {0, 2, 2, 3};
+    uint32_t cols[] = {0, 1, 1};
+    double values[] = {2.0, -1.0, 4.0};
+    const csr_matrix_t matrix = {3, 2, 3, rows, cols, values};
+    const double x[] = {3.0, 2.0};
+    double y[] = {NAN, NAN, NAN};
+    csr_spmv(&matrix, 1.5, x, 0.0, y);
+    assert(y[0] == 6.0 && y[1] == 0.0 && y[2] == 12.0);
+    csr_spmv(&matrix, 1.0, x, -0.5, y);
+    assert(y[0] == 1.0 && y[1] == 0.0 && y[2] == 2.0);
 }
 
 int main(void) {
@@ -84,6 +98,7 @@ int main(void) {
 
     /* 3. Sheaf Laplacian spectral radius */
     printf("[3/3] Testing Sheaf Hodge Laplacian SpMV & spectral radius...\n");
+    verify_spmv_overwrite();
     size_t n = 100;
     csr_matrix_t *lap = csr_matrix_create(n, n, n * 3);
     lap->row_ptr[0] = 0;
