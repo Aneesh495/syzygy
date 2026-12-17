@@ -14,6 +14,7 @@ Validates mathematical theorems and invariants computed by Syzygy:
 import sys
 import subprocess
 import json
+import re
 
 import os
 
@@ -38,10 +39,15 @@ def test_twisted_cubic():
     polys = ["y^2 - x*z", "x*w - y*z", "z^2 - y*w"]
     out = run_syzygy_cli("betti", ["--order", "grevlex", "--vars", "x,y,z,w"] + polys)
 
-    # Verify Betti table output contains total row and syzygies
-    assert "total:" in out, "Missing total row in Betti table output"
-    assert "1" in out and "3" in out and "2" in out, "Twisted cubic Betti numbers mismatch"
-    assert "Projective Dimension" in out, "Projective dimension output missing"
+    # Colors are present on the real CLI even when stdout is captured.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    totals = re.findall(r"^[ \t]*total:[ \t]*(.*)$", text, re.MULTILINE)
+    dimensions = re.findall(r"^[ \t]*Projective Dimension[ \t]*:[ \t]*(.*)$",
+                            text, re.MULTILINE)
+    if len(totals) != 1 or totals[0].split() != ["1", "3", "2"]:
+        raise ValueError("Twisted cubic Betti numbers must be 1, 3, 2 in that order")
+    if len(dimensions) != 1 or dimensions[0].strip() != "2":
+        raise ValueError("Twisted cubic projective dimension must be 2")
     print("      PASSED: Twisted cubic minimal free resolution matches Eagon-Northcott complex.")
 
 def test_whitney_umbrella_singularities():
