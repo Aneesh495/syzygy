@@ -9,6 +9,31 @@ VERIFY = Path(__file__).with_name("verify_systems.py").resolve()
 
 
 class SolverVerifierTests(unittest.TestCase):
+    def test_torus_verifier_requires_exactly_one_zero_euler_row(self):
+        for transcript, expected in (
+            ("Euler characteristic chi : 0", 0),
+            ("Euler characteristic chi : 0.5", 1),
+            ("Euler characteristic chi : 2\nOther dimension : 0", 1),
+            ("Euler characteristic chi : 0\nEuler characteristic chi : 2", 1),
+        ):
+            with self.subTest(transcript=transcript), TemporaryDirectory() as d:
+                fixture = Path(d) / "bin" / "syzygy"
+                fixture.parent.mkdir()
+                fixture.write_text(
+                    f"#!{sys.executable}\n"
+                    "import sys\n"
+                    "if sys.argv[1] == 'betti': print('total: 1 3 2\\nProjective Dimension : 2')\n"
+                    "elif sys.argv[1] == 'grobner': print('basis\\nx\\ny\\nz')\n"
+                    f"else: print({transcript!r})\n", encoding="utf-8",
+                )
+                fixture.chmod(0o700)
+                result = subprocess.run([sys.executable, str(VERIFY)], cwd=d,
+                                        text=True, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                if expected:
+                    self.assertIn("FAILURE: Torus Euler characteristic", result.stderr)
+                    self.assertNotIn("ALL VERIFICATION TESTS PASSED", result.stdout)
+
     def test_twisted_cubic_requires_the_actual_totals_row_and_dimension(self):
         for totals, dimension, expected in (("1 3 2", "2", 0),
                                              ("1 2 3", "2", 1),

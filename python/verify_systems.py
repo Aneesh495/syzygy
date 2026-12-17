@@ -74,8 +74,11 @@ def test_cyclic4_zero_dimensional():
 def test_sheaf_torus_euler_characteristic():
     print("[4/5] Verifying Cellular Sheaf Hodge Cohomology on 2-Torus...")
     out = run_syzygy_cli("sheaf", ["torus"])
-    assert "Euler characteristic chi      : 0" in out or "Euler characteristic chi : 0" in out or "chi = 0" in out or ": 0" in out, \
-        "Euler characteristic of 2-torus must be 0"
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    values = re.findall(r"^[ \t]*Euler characteristic chi[ \t]*:[ \t]*(.*)$",
+                        text, re.MULTILINE)
+    if len(values) != 1 or values[0].strip() != "0":
+        raise ValueError("Torus Euler characteristic must be reported exactly once as 0")
     print("      PASSED: Euler-Poincare characteristic chi(T^2; Q) = 0.")
 
 def test_complete_intersection_koszul():
