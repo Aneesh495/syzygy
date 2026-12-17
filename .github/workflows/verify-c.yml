@@ -5,12 +5,16 @@ on:
     paths:
       - 'c/**'
       - 'Makefile'
+      - 'python/verify_systems.py'
+      - 'python/test_verify_systems.py'
       - '.github/workflows/verify-c.yml'
   push:
     branches: [main]
     paths:
       - 'c/**'
       - 'Makefile'
+      - 'python/verify_systems.py'
+      - 'python/test_verify_systems.py'
       - '.github/workflows/verify-c.yml'
 
 permissions:
@@ -26,3 +30,6 @@ jobs:
           persist-credentials: false
       - name: Build and verify the native reference cases
         run: make bench-c CC=gcc
+
+      - name: Check the algebra verifier rejects incorrect results
+        run: python3 python/test_verify_systems.py
