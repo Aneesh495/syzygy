@@ -86,7 +86,14 @@ def test_complete_intersection_koszul():
     # Two independent quadrics in C^3: x^2 + y^2, y^2 + z^2
     ci = ["x^2 + y^2", "y^2 + z^2"]
     out = run_syzygy_cli("betti", ["--order", "grevlex", "--vars", "x,y,z"] + ci)
-    assert "total:" in out, "Missing total row in Betti table"
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    totals = re.findall(r"^[ \t]*total:[ \t]*(.*)$", text, re.MULTILINE)
+    dimensions = re.findall(r"^[ \t]*Projective Dimension[ \t]*:[ \t]*(.*)$",
+                            text, re.MULTILINE)
+    if len(totals) != 1 or totals[0].split() != ["1", "2", "1"]:
+        raise ValueError("Complete intersection Betti numbers must be 1, 2, 1 in that order")
+    if len(dimensions) != 1 or dimensions[0].strip() != "2":
+        raise ValueError("Complete intersection projective dimension must be 2")
     print("      PASSED: Complete intersection resolution length equals codimension.")
 
 def main():
