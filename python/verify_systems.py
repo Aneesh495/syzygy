@@ -50,13 +50,25 @@ def test_twisted_cubic():
         raise ValueError("Twisted cubic projective dimension must be 2")
     print("      PASSED: Twisted cubic minimal free resolution matches Eagon-Northcott complex.")
 
+def basis_rows(out):
+    """Read the CLI's indexed polynomial rows, not incidental log text."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    if len(re.findall(r"^[ \t]*Reduced Groebner Basis:[ \t]*$", text, re.MULTILINE)) != 1:
+        raise ValueError("missing or ambiguous Groebner basis heading")
+    rows = re.findall(r"^[ \t]*g_(\d+)[ \t]*=[ \t]*(\S[^\n]*)$", text, re.MULTILINE)
+    if not rows or [int(index) for index, _ in rows] != list(range(1, len(rows) + 1)):
+        raise ValueError("missing or nonsequential Groebner basis rows")
+    return [poly.strip() for _, poly in rows]
+
 def test_whitney_umbrella_singularities():
     print("[2/5] Verifying Whitney Umbrella Pinch Point Singularity...")
     # x^2 - y^2 * z = 0
     # J = [2x, -2yz, -y^2]
     # Vanishes when x = 0, y = 0 (the entire z-axis)
     out = run_syzygy_cli("grobner", ["--order", "lex", "--vars", "x,y,z", "2*x", "-2*y*z", "-y^2"])
-    assert "x" in out and "y" in out, "Singular locus should define the z-axis (x = 0, y = 0)"
+    rows = basis_rows(out)
+    if len(rows) != 3 or {poly.replace(" ", "") for poly in rows} != {"x", "y²", "yz"}:
+        raise ValueError("Whitney singular-locus ideal must have reduced basis x, y², yz")
     print("      PASSED: Singular locus of Whitney umbrella is the non-isolated z-axis.")
 
 def test_cyclic4_zero_dimensional():
@@ -68,7 +80,8 @@ def test_cyclic4_zero_dimensional():
         "x*y*z*w - 1"
     ]
     out = run_syzygy_cli("grobner", ["--order", "grevlex", "--vars", "x,y,z,w"] + c4)
-    assert len(out.strip().split("\n")) >= 4, "Groebner basis should have at least 4 generators"
+    if len(basis_rows(out)) < 4:
+        raise ValueError("Cyclic-4 Groebner basis should have at least 4 indexed generators")
     print("      PASSED: Cyclic-4 Groebner basis computed successfully.")
 
 def test_sheaf_torus_euler_characteristic():
