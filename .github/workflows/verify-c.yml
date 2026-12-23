@@ -33,3 +33,24 @@ jobs:
 
       - name: Check the algebra verifier rejects incorrect results
         run: python3 python/test_verify_systems.py
+
+  haskell-verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        with:
+          ghc-version: '9.6.7'
+          cabal-version: '3.12.1.0'
+      - name: Build the real Haskell solver
+        run: |
+          cabal build exe:syzygy
+          mkdir -p bin
+          cp "$(cabal list-bin exe:syzygy)" bin/syzygy
+      - name: Verify actual solver outputs
+        run: python3 python/verify_systems.py
+      - name: Run native Haskell tests
+        run: cabal test syzygy-test

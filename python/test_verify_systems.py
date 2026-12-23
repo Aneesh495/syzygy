@@ -11,11 +11,14 @@ VERIFY = Path(__file__).with_name("verify_systems.py").resolve()
 class SolverVerifierTests(unittest.TestCase):
     def test_grobner_checks_actual_basis_rows(self):
         whitney = "Reduced Groebner Basis:\n  g_1 = x\n  g_2 = y²\n  g_3 = y z"
-        cyclic = "Reduced Groebner Basis:\n  g_1 = x\n  g_2 = y\n  g_3 = z\n  g_4 = w"
+        cyclic = "Reduced Groebner Basis:\n  g_1 = z²w⁴ - 2w² - yw + zw + yz\n  g_2 = z³w² + z²w³ - z - w\n  g_3 = yw⁴ + w⁵ - y - w\n  g_4 = yzw² + z²w² - yw³ + zw³ - w⁴ - 1\n  g_5 = yz² + z²w - yw² - w³\n  g_6 = y² + 2yw + w²\n  g_7 = x + y + z + w"
         for w, c, expected in (
             (whitney, cyclic, 0),
             ("x and y appeared in the input, not a basis", cyclic, 1),
             (whitney, "header\nlog 1\nlog 2\nlog 3", 1),
+            (whitney, "Reduced Groebner Basis:\n  g_1 = x\n  g_2 = y\n  g_3 = z\n  g_4 = w", 1),
+            (whitney, cyclic.replace("2w²", "3w²"), 1),
+            (whitney, cyclic.replace("g_7 = x + y + z + w", "g_7 = x + y + z + w + 1"), 1),
             (whitney, "Reduced Groebner Basis:\n  g_1 = x\n  g_1 = y\n  g_2 = z\n  g_3 = w", 1),
         ):
             with self.subTest(w=w, c=c), TemporaryDirectory() as d:
@@ -50,7 +53,7 @@ class SolverVerifierTests(unittest.TestCase):
                     f"#!{sys.executable}\n"
                     "import sys\n"
                     "if sys.argv[1] == 'betti': print(('total: 1 3 2' if 'x,y,z,w' in sys.argv else 'total: 1 2 1') + '\\nProjective Dimension : 2')\n"
-                    "elif sys.argv[1] == 'grobner': print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y\\n  g_3 = z\\n  g_4 = w'))\n"
+                    "elif sys.argv[1] == 'grobner': print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = z²w⁴ - 2w² - yw + zw + yz\\n  g_2 = z³w² + z²w³ - z - w\\n  g_3 = yw⁴ + w⁵ - y - w\\n  g_4 = yzw² + z²w² - yw³ + zw³ - w⁴ - 1\\n  g_5 = yz² + z²w - yw² - w³\\n  g_6 = y² + 2yw + w²\\n  g_7 = x + y + z + w'))\n"
                     f"else: print({transcript!r})\n", encoding="utf-8",
                 )
                 fixture.chmod(0o700)
@@ -74,7 +77,7 @@ class SolverVerifierTests(unittest.TestCase):
                     "if sys.argv[1] == 'betti':\n"
                     "    if 'x,y,z,w' in sys.argv: print('total: 1 3 2\\nProjective Dimension : 2')\n"
                     f"    else: print({('total: ' + totals + chr(10) + 'Projective Dimension : ' + dimension)!r})\n"
-                    "elif sys.argv[1] == 'grobner': print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y\\n  g_3 = z\\n  g_4 = w'))\n"
+                    "elif sys.argv[1] == 'grobner': print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = z²w⁴ - 2w² - yw + zw + yz\\n  g_2 = z³w² + z²w³ - z - w\\n  g_3 = yw⁴ + w⁵ - y - w\\n  g_4 = yzw² + z²w² - yw³ + zw³ - w⁴ - 1\\n  g_5 = yz² + z²w - yw² - w³\\n  g_6 = y² + 2yw + w²\\n  g_7 = x + y + z + w'))\n"
                     "else: print('Euler characteristic chi : 0')\n", encoding="utf-8",
                 )
                 fixture.chmod(0o700)
@@ -99,7 +102,7 @@ class SolverVerifierTests(unittest.TestCase):
                     f"    print({('  '+chr(27)+'[1mtotal:'+chr(27)+'[0m '+totals)!r} if 'x,y,z,w' in sys.argv else 'total: 1 2 1')\n"
                     f"    print('Projective Dimension : {dimension}' if 'x,y,z,w' in sys.argv else 'Projective Dimension : 2')\n"
                     "elif sys.argv[1] == 'grobner':\n"
-                    "    print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y\\n  g_3 = z\\n  g_4 = w'))\n"
+                    "    print(('Reduced Groebner Basis:\\n  g_1 = x\\n  g_2 = y²\\n  g_3 = y z' if 'x,y,z' in sys.argv else 'Reduced Groebner Basis:\\n  g_1 = z²w⁴ - 2w² - yw + zw + yz\\n  g_2 = z³w² + z²w³ - z - w\\n  g_3 = yw⁴ + w⁵ - y - w\\n  g_4 = yzw² + z²w² - yw³ + zw³ - w⁴ - 1\\n  g_5 = yz² + z²w - yw² - w³\\n  g_6 = y² + 2yw + w²\\n  g_7 = x + y + z + w'))\n"
                     "else:\n"
                     "    print('Euler characteristic chi      : 0')\n",
                     encoding="utf-8",
