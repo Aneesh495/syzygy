@@ -46,7 +46,7 @@ def test_twisted_cubic():
     dimensions = re.findall(r"^[ \t]*Projective Dimension[ \t]*:[ \t]*(.*)$",
                             text, re.MULTILINE)
     if len(totals) != 1 or totals[0].split() != ["1", "3", "2"]:
-        raise ValueError("Twisted cubic Betti numbers must be 1, 3, 2 in that order")
+        raise ValueError(f"Twisted cubic Betti numbers must be 1, 3, 2 in that order; observed totals: {totals!r}; dimensions: {dimensions!r}")
     if len(dimensions) != 1 or dimensions[0].strip() != "2":
         raise ValueError("Twisted cubic projective dimension must be 2")
     print("      PASSED: Twisted cubic minimal free resolution matches Eagon-Northcott complex.")

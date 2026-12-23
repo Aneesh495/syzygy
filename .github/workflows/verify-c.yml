@@ -46,11 +46,26 @@ jobs:
           ghc-version: '9.6.7'
           cabal-version: '3.12.1.0'
       - name: Build the real Haskell solver
+        id: solver-build
         run: |
           cabal build exe:syzygy
           mkdir -p bin
           cp "$(cabal list-bin exe:syzygy)" bin/syzygy
+      - name: Stage exact solver for independent local replay
+        run: |
+          mkdir -p solver-acceptance
+          cp bin/syzygy solver-acceptance/syzygy
+          git rev-parse HEAD > solver-acceptance/source-head.txt
+          git rev-parse HEAD^{tree} > solver-acceptance/source-tree.txt
+          (cd solver-acceptance && sha256sum syzygy > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-haskell-solver
+          path: solver-acceptance/
+          retention-days: 2
+          if-no-files-found: error
       - name: Verify actual solver outputs
         run: python3 python/verify_systems.py
       - name: Run native Haskell tests
+        if: ${{ always() && steps.solver-build.outcome == 'success' }}
         run: cabal test syzygy-test
