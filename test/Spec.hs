@@ -61,7 +61,7 @@ import Syzygy.Linear.Gaussian (rref, matRank)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
-import Syzygy.Resolution.FreeResolution (freeResolution, ChainComplex(..))
+import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
@@ -197,6 +197,23 @@ main = do
 
   let hs = hilbertSeriesFromResolution minRes 3
   assertTest "Hilbert-Poincare series Krull dimension" (hsDenominatorDim hs >= 1)
+
+  -- The differential columns must refer to the supplied generators, even
+  -- when they are not already a Groebner basis.
+  let w = Poly [Term (rat 1 1) (sparseVar 3 1)] DegRevLex
+      twisted = [subPoly (powPoly y 2) (mulPoly x z),
+                 subPoly (mulPoly x w) (mulPoly y z),
+                 subPoly (powPoly z 2) (mulPoly y w)]
+      twistedRes = minimizeComplex DegRevLex (freeResolution DegRevLex 4 twisted)
+      ciRes = minimizeComplex DegRevLex
+                (freeResolution DegRevLex 3 [addPoly (powPoly x 2) (powPoly y 2),
+                                            addPoly (powPoly y 2) (powPoly z 2)])
+  assertTest "Twisted cubic differentials compose to zero" (verifyComplex DegRevLex twistedRes)
+  assertTest "Twisted cubic exact graded ranks"
+    (ccRanks twistedRes == [1,3,2] && ccShifts twistedRes == [[0],[2,2,2],[3,3]])
+  assertTest "Complete intersection differentials compose to zero" (verifyComplex DegRevLex ciRes)
+  assertTest "Complete intersection exact graded ranks"
+    (ccRanks ciRes == [1,2,1] && ccShifts ciRes == [[0],[2,2],[4]])
 
   -- Group 7: Real Algebraic Geometry & Root Isolation
   putStrLn "\n--- [Group 7/10] Real Algebraic Geometry & Solvers ---"

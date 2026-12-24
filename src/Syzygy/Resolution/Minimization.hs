@@ -55,7 +55,9 @@ minimizeComplex polyOrder cc =
   where
     go !diffIdx currentDiffs currentRanks currentShifts
       | diffIdx >= length currentDiffs =
-          ChainComplex currentRanks currentShifts currentDiffs
+          let surviving = length (reverse (dropWhile (== 0) (reverse currentRanks)))
+          in ChainComplex (take surviving currentRanks) (take surviving currentShifts)
+                          (take (max 0 (surviving - 1)) currentDiffs)
       | otherwise =
           let mat = currentDiffs !! diffIdx
           in case findScalarPivot mat of

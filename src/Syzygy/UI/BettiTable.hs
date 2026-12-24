@@ -141,6 +141,6 @@ renderBettiDiagnostics bt =
     [ "=== Homological Invariants ==="
     , "  Projective Dimension : " ++ show (bettiProjDim bt)
     , "  Castelnuovo-Mumford  : " ++ show (bettiRegularity bt)
-    , "  Total Syzygy Ranks   : " ++ intercalate " -> " (map show (reverse (bettiTotal bt)))
+    , "  Total Syzygy Ranks   : " ++ intercalate " -> " (map show (bettiTotal bt))
     , "  Degree Range         : [" ++ show (bettiMinRow bt) ++ " .. " ++ show (bettiMaxRow bt) ++ "]"
     ]

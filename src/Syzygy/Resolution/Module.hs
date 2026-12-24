@@ -32,6 +32,7 @@ import Syzygy.Polynomial.Base
   ( Poly(..)
   , Term(..)
   , zeroPoly
+  , fromTerms
   )
 
 -- | A module monomial m * e_i representing monomial m in component e_i of a free module R^m.
@@ -80,7 +81,7 @@ modPolyToComponents rank order (ModPoly terms) =
                       ) Map.empty terms
   in [ case Map.lookup compIdx grouped of
          Nothing     -> zeroPoly order
-         Just cTerms -> Poly cTerms order
+         Just cTerms -> fromTerms order cTerms
      | compIdx <- [0 .. rank - 1]
      ]
 
