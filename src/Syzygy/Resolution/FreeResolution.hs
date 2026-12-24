@@ -22,6 +22,7 @@ import Syzygy.Polynomial.Arithmetic (addPoly, mulPoly)
 import Syzygy.Resolution.Module
   ( isZeroModPoly
   , modPolyFromComponents
+  , modPolyDegree
   , modPolyToComponents
   )
 import Syzygy.Resolution.ModuleOrder (ModuleOrder(..))
@@ -62,7 +63,7 @@ freeResolution polyOrder numVars polys =
            f1Shifts = [ polyDegree p | p <- nonZeroPolys ]
            f1Gens = [ modPolyFromComponents [p] | p <- nonZeroPolys ]
            mOrder = TOP polyOrder []
-       in resolveNext 1 [1, length nonZeroPolys] [f0Shifts, f1Shifts] [d1Matrix] f1Gens mOrder
+       in resolveNext 1 [length nonZeroPolys, 1] [f1Shifts, f0Shifts] [d1Matrix] f1Gens mOrder
   where
     resolveNext !step !ranks !shifts !diffs !currentGens mOrder
       | step > numVars =
@@ -82,7 +83,7 @@ freeResolution polyOrder numVars polys =
                    dNextMatrix = [ [ dNextColumns !! colIdx !! rowIdx | colIdx <- [0 .. nextRank - 1] ]
                                  | rowIdx <- [0 .. prevRank - 1]
                                  ]
-                   nextShifts = replicate nextRank (step + 1)
+                   nextShifts = [ maybe 0 id (modPolyDegree (head shifts) syz) | syz <- nonZeroSyzs ]
                    ranks' = nextRank : ranks
                    shifts' = nextShifts : shifts
                    diffs' = dNextMatrix : diffs
@@ -102,13 +103,17 @@ composeDifferentials polyOrder matA matB =
      | i <- [0 .. numRowsA - 1]
      ]
 
--- | Verifies the exactness of the chain complex: d_k * d_{k+1} == 0 for all consecutive differentials.
+-- | Checks dimensions and the chain-complex condition (not exactness): d_k * d_{k+1} == 0 for all consecutive differentials.
 verifyComplex :: (Eq c, Num c) => MonomialOrder -> ChainComplex c -> Bool
 verifyComplex polyOrder cc =
   let diffs = ccDifferentials cc
-  in case diffs of
-       [] -> True
-       [_] -> True
-       _ -> all isZeroMatrix [ composeDifferentials polyOrder d1 d2 | (d1, d2) <- zip diffs (drop 1 diffs) ]
+      ranks = ccRanks cc
+      shifts = ccShifts cc
+      shapes = length shifts == length ranks
+            && zipWith (==) ranks (map length shifts) == replicate (length ranks) True
+            && length diffs == max 0 (length ranks - 1)
+            && and [ length d == rows && all ((== cols) . length) d
+                   | (d, rows, cols) <- zip3 diffs ranks (drop 1 ranks) ]
+  in shapes && all isZeroMatrix [ composeDifferentials polyOrder d1 d2 | (d1, d2) <- zip diffs (drop 1 diffs) ]
   where
     isZeroMatrix mat = all (all isZeroPoly) mat
