@@ -56,7 +56,13 @@ def basis_rows(out):
     text = re.sub(r"\x1b\[[0-9;]*m", "", out)
     if len(re.findall(r"^[ \t]*Reduced Groebner Basis:[ \t]*$", text, re.MULTILINE)) != 1:
         raise ValueError("missing or ambiguous Groebner basis heading")
-    rows = re.findall(r"^[ \t]*g_(\d+)[ \t]*=[ \t]*(\S[^\n]*)$", text, re.MULTILINE)
+    rows = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("g_"):
+            match = re.fullmatch(r"[ \t]*g_(\d+)[ \t]*=[ \t]*(\S.*)", line)
+            if not match:
+                raise ValueError("malformed Groebner basis row")
+            rows.append(match.groups())
     if not rows or [int(index) for index, _ in rows] != list(range(1, len(rows) + 1)):
         raise ValueError("missing or nonsequential Groebner basis rows")
     return [poly.strip() for _, poly in rows]

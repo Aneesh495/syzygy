@@ -18,6 +18,8 @@ class SolverVerifierTests(unittest.TestCase):
             (whitney, "header\nlog 1\nlog 2\nlog 3", 1),
             (whitney, "Reduced Groebner Basis:\n  g_1 = x\n  g_2 = y\n  g_3 = z\n  g_4 = w", 1),
             (whitney, cyclic.replace("2w²", "3w²"), 1),
+            (whitney + "\n  g_4 = ", cyclic, 1),
+            (whitney, cyclic + "\n  g_8 = ", 1),
             (whitney, cyclic.replace("g_7 = x + y + z + w", "g_7 = x + y + z + w + 1"), 1),
             (whitney, "Reduced Groebner Basis:\n  g_1 = x\n  g_1 = y\n  g_2 = z\n  g_3 = w", 1),
         ):
