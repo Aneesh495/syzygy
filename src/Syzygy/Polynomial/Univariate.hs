@@ -26,6 +26,7 @@ module Syzygy.Polynomial.Univariate
   , uMahonian
   , CoefficientShape(..)
   , uCoefficientShape
+  , uOpenIntervalVariation
   ) where
 
 import Syzygy.Core.Rational (Rat, rat)
@@ -328,4 +329,26 @@ uCoefficientShape (UnivariatePoly raw)
           rising = dropWhile (uncurry (<=)) (zip support (drop 1 support))
           unimodal = all (uncurry (>=)) rising
       in Just (CoefficientShape unimodal (null gaps && null negatives) gaps negatives)
+  where cs = trimU raw
+
+-- | Exact Descartes upper bound (with even slack) on real-root
+-- multiplicity in the open rational interval (a,b). Homogeneous Horner
+-- computes (1+t)^degree * p((a+b*t)/(1+t)); endpoints are excluded by
+-- ignoring zero coefficients, including a reduced transformed degree.
+-- A positive result is an upper bound, not proof of existence.
+uOpenIntervalVariation :: Rat -> Rat -> UnivariatePoly Rat -> Maybe ([Rat],Int)
+uOpenIntervalVariation a b (UnivariatePoly raw)
+  | a >= b || null cs || length cs > 65 = Nothing
+  | otherwise =
+      let factor = uPoly [a,b]
+          denom = uPoly [1,1]
+          step (acc,power) c =
+            let power' = uMul power denom
+                scaled = uPoly (map (c *) (unUPoly power'))
+            in (uAdd (uMul acc factor) scaled,power')
+          (transformed,_) = foldl' step (uPoly [last cs],uPoly [1]) (reverse (init cs))
+          values = trimU (unUPoly transformed)
+          signs = map (>0) (filter (/=0) values)
+          changes = length (filter (uncurry (/=)) (zip signs (drop 1 signs)))
+      in Just (values,changes)
   where cs = trimU raw

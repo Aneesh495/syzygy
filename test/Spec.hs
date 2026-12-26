@@ -72,7 +72,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape)
+import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape, uOpenIntervalVariation)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -636,6 +636,34 @@ main = do
           | r <- [0..4], k <- [0..4], c <- [0..4]] &&
      matFromCols [[], [], []] == (Matrix 0 3 [] :: Matrix Integer) &&
      matMul (Matrix 2 0 [[],[]]) (Matrix 0 3 []) == (Matrix 2 3 [[0,0,0],[0,0,0]] :: Matrix Integer))
+
+  let multisets 0 _ = [[]]
+      multisets n lo = [x:xs | x <- [lo..3], xs <- multisets (n-1) x]
+      knownRoots = concat [multisets n (-3) | n <- [0..4]]
+      intervals = [(a,b) | a <- [-4..4], b <- [a+1..4]]
+      makePoly roots q = foldl uMul (uPoly [1])
+        ([uPoly [negate (fromInteger r),1] | r <- roots] ++
+         [uPoly [fromInteger (c*c+1),fromInteger (-2*c),1] | Just c <- [q]])
+      factorTransform roots q a b = foldl uMul (uPoly [1])
+        ([uPoly [fromInteger (a-r),fromInteger (b-r)] | r <- roots] ++
+         [uPoly (map fromInteger [(a-c)^2+1,2*(a-c)*(b-c)+2,(b-c)^2+1]) | Just c <- [q]])
+      cases = [(rs,q,a,b) | rs <- knownRoots, q <- Nothing : map Just [-2..2], (a,b) <- intervals]
+      checkCase (rs,q,a,b) =
+        case uOpenIntervalVariation (fromInteger a) (fromInteger b) (makePoly rs q) of
+          Just (cs,v) -> let roots = length (filter (\r -> a<r && r<b) rs)
+                         in (cs == unUPoly (factorTransform rs q a b) && v>=roots && even (v-roots),
+                             v==roots,v==0)
+          Nothing -> (False,False,False)
+      boundChecks = map checkCase cases
+  assertTest "Open interval variation: 71280 independent exact factor controls"
+    (length cases == 71280 && all (\(ok,_,_) -> ok) boundChecks &&
+     length (filter (\(_,exact,_) -> exact) boundChecks) == 49298 &&
+     length (filter (\(_,_,zero) -> zero) boundChecks) == 30618)
+  assertTest "Interval variation excludes endpoints and does not claim positive bound is existence"
+    (uOpenIntervalVariation (-4) (-1) (uPoly [5,4,1]) == Just ([5,-2,2],2) &&
+     uOpenIntervalVariation 0 1 (uPoly [0,-1,1]) == Just ([0,-1],0) &&
+     uOpenIntervalVariation 1 1 (uPoly [1]) == Nothing &&
+     uOpenIntervalVariation 0 1 (uPoly []) == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
