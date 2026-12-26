@@ -37,6 +37,8 @@ module Syzygy.Sheaf.Complex
   , sphere2Complex
   , torusComplex
   , projectivePlaneComplex
+  , skeletonColorClassCounts
+  , skeletonColorings
   ) where
 
 import GHC.Generics (Generic)
@@ -187,3 +189,35 @@ projectivePlaneComplex =
         , [0, 2, 5], [2, 4, 5], [4, 1, 5], [1, 3, 5], [3, 0, 5]
         ]
   in fromSimplices faces
+
+
+-- | For a finite simplicial one-skeleton (at most eight vertices), count
+-- independent unlabeled set partitions by block count. This gives the
+-- falling-factorial coefficients of its chromatic polynomial.
+skeletonColorClassCounts :: CellComplex -> Maybe [Integer]
+skeletonColorClassCounts cc
+  | any ((/= 1) . length . cellVertices) (cellsOfDim cc 0) = Nothing
+  | length verts > 8 || length (nub verts) /= length verts = Nothing
+  | any invalidEdge rawEdges = Nothing
+  | otherwise = Just [toInteger (length (filter ((== k) . length) classes))
+                     | k <- [0 .. length verts]]
+  where
+    verts = concatMap cellVertices (cellsOfDim cc 0)
+    rawEdges = map cellVertices (cellsOfDim cc 1)
+    invalidEdge [a,b] = a == b || a `notElem` verts || b `notElem` verts
+    invalidEdge _ = True
+    adjacent a b = [a,b] `elem` rawEdges || [b,a] `elem` rawEdges
+    partitions [] = [[]]
+    partitions (u:us) = concatMap (place u) (partitions us)
+    place u blocks = ([u]:blocks) :
+      [take i blocks ++ [(u:block)] ++ drop (i+1) blocks
+      | (i,block) <- zip [0..] blocks, all (not . adjacent u) block]
+    classes = partitions verts
+
+-- | Evaluate the above coefficients on q distinct labels, with arbitrary
+-- precision; this counts labeled proper colorings, not partitions.
+skeletonColorings :: CellComplex -> Integer -> Maybe Integer
+skeletonColorings cc q
+  | q < 0 = Nothing
+  | otherwise = fmap (sum . zipWith (*) falling) (skeletonColorClassCounts cc)
+  where falling = scanl (*) 1 [q, q-1 .. 0] ++ repeat 0
