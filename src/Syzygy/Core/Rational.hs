@@ -136,15 +136,14 @@ toDecimalString :: Int -> Rat -> String
 toDecimalString precision (Rat n d)
   | d == 1    = show n
   | otherwise =
-      let (intPart, remPart) = n `divMod` d
-          sign = if n < 0 && intPart == 0 then "-" else ""
-          remAbs = abs remPart
-          go 0 _ = ""
+      let (intPart, remPart) = abs n `divMod` d
+          sign = if n < 0 then "-" else ""
+          go k _ | k <= 0 = ""
           go !k !currRem =
             let (digit, nextRem) = (currRem * 10) `divMod` d
             in show digit ++ go (k - 1) nextRem
-          fracPart = go precision remAbs
-      in sign ++ show intPart ++ "." ++ fracPart
+          fracPart = go precision remPart
+      in sign ++ show intPart ++ (if precision > 0 then "." ++ fracPart else "")
 
 instance Ord Rat where
   compare (Rat n1 d1) (Rat n2 d2) = compare (n1 * d2) (n2 * d1)

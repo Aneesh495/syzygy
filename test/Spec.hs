@@ -30,7 +30,7 @@ import Syzygy.Core.BigInt
   , isPrime
   , binomial
   )
-import Syzygy.Core.Rational (rat)
+import Syzygy.Core.Rational (rat, toDecimalString)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (interval)
 import Syzygy.Core.Dual (diff)
@@ -124,6 +124,13 @@ main = do
   let r1 = rat 3 7
       r2 = rat 4 9
   assertTest "Rational exact fraction arithmetic" (r1 + r2 == rat 55 63)
+  assertTest "Decimal rendering separates magnitude and negative sign"
+    (toDecimalString 2 (rat (-1) 2) == "-0.50" &&
+     toDecimalString 2 (rat (-7) 3) == "-2.33" &&
+     toDecimalString 3 (rat 7 3) == "2.333")
+  assertTest "Decimal rendering with no requested fractional digits"
+    (toDecimalString 0 (rat (-7) 3) == "-2" &&
+     toDecimalString 0 (rat 7 3) == "2")
 
   let ff1 = ff 9 17
       ff2 = ff 11 17
