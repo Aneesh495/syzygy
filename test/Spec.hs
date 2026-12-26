@@ -24,7 +24,7 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
-import Data.List (permutations, nub, sort)
+import Data.List (permutations, nub, sort, subsequences)
 import Data.Word (Word8)
 import Syzygy.Core.BigInt
   ( extendedGCD
@@ -39,7 +39,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (diff)
-import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial)
+import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial, DivisibilityProfile(..), divisibilityProfile)
 import Syzygy.Monomial.Sparse
   ( sparseVar
   , sparseMul
@@ -118,6 +118,28 @@ main = do
   putStrLn "========================================================================"
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
+
+  -- Direct finite divisibility oracle: independent of matching and ranking.
+  let monomials = [[a,b] | a <- [0..2], b <- [0..2]]
+      divides a b = a /= b && and (zipWith (<=) a b)
+      incomparable xs = not (or [divides a b | a <- xs, b <- xs])
+      oracle xs = maximum (0 : [length ys | ys <- subsequences xs, incomparable ys])
+      valid xs = case divisibilityProfile xs of
+        Nothing -> False
+        Just r -> divisibilityWidth r == oracle xs &&
+          degreeLayerLowerBound r <= divisibilityWidth r &&
+          incomparable (divisibilityAntichain r) &&
+          length (divisibilityAntichain r) == length (divisibilityChains r) &&
+          sort (concat (divisibilityChains r)) == sort xs &&
+          all (\chain -> and (zipWith divides chain (drop 1 chain))) (divisibilityChains r)
+  assertTest "Finite monomial divisibility widths agree with all 512 direct subset oracles"
+    (all valid (subsequences monomials))
+  assertTest "Divisibility width can exceed every degree layer"
+    (case divisibilityProfile [[0,3],[1,1],[3,0]] of
+       Just r -> divisibilityWidth r == 3 && degreeLayerLowerBound r == 2
+       Nothing -> False)
+  assertTest "Divisibility profiles reject mixed arity and negative exponents"
+    (divisibilityProfile [[0],[0,0]] == Nothing && divisibilityProfile [[-1]] == Nothing)
 
   -- Group 1: Core Rings and Number Fields
   putStrLn "\n--- [Group 1/10] Number Theory and Algebraic Fields ---"
