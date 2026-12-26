@@ -35,7 +35,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent)
@@ -404,6 +404,25 @@ main = do
              all (\x -> let y = sum [rat a 1 * x^i | (i,a) <- zip [0::Int ..] cs]
                         in lo <= y && y <= hi) [rat j 8 | j <- [0..8]]
          | cs <- sequence (replicate 4 [-2..2])])
+
+  let multisets 0 _ = [[]]
+      multisets n lo = [x:xs | x <- [lo..5], xs <- multisets (n-1) x]
+      productCoefficients = foldl (\cs x -> zipWith (+) (cs ++ [0]) (0 : map (negate . (*x)) cs)) [1]
+      sums xs = [sum [x^k | x <- xs] | k <- [1..length xs]]
+      controlled = [xs | n <- [2..6], xs <- multisets n (-5)]
+  assertTest "Newton monic prefixes reproduce 12364 independently multiplied integer-root polynomials"
+    (length controlled == 12364 && all (\xs ->
+       momentMonicPrefix (sums xs) == Just (productCoefficients xs) &&
+       momentMonicPrefix (init (sums xs)) == Just (init (productCoefficients xs))) controlled)
+  let rootA = [-9,-5,-1,7,8]
+      rootB = [-8,-7,1,5,9]
+  assertTest "Four equal power sums leave only the constant coefficient unresolved"
+    (take 4 (sums rootA) == take 4 (sums rootB) &&
+     init (productCoefficients rootA) == init (productCoefficients rootB) &&
+     last (productCoefficients rootA) /= last (productCoefficients rootB) &&
+     momentMonicPrefix [0,1] == Nothing &&
+     momentMonicPrefix (replicate 17 0) == Nothing &&
+     momentMonicPrefix [] == Just [1])
 
   -- Group 2: Monomials and Orderings
   putStrLn "\n--- [Group 2/10] Monomials and Orderings ---"
