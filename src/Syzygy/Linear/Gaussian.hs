@@ -10,6 +10,9 @@ module Syzygy.Linear.Gaussian
   , nullSpace
   , columnSpace
   , bareissDeterminant
+  , RankMinorWitness(..)
+  , MinorRankProfile(..)
+  , minorRankProfile
   ) where
 
 import Syzygy.Linear.Matrix
@@ -215,3 +218,44 @@ bareissDeterminant mat
           let elemI = xs !! i
               elemJ = xs !! j
           in [ if k == i then elemJ else if k == j then elemI else x | (k, x) <- zip [0 ..] xs ]
+
+-- | Nonzero square minor of a bounded integer matrix. A nonzero residue
+-- proves a nonzero integer determinant, but a zero residue is inconclusive.
+data RankMinorWitness = RankMinorWitness
+  { minorRows :: ![Int]
+  , minorColumns :: ![Int]
+  , minorDeterminant :: !Integer
+  } deriving (Eq, Show)
+
+data MinorRankProfile = MinorRankProfile
+  { rationalMinorRank :: !Int
+  , exactMinorWitness :: !(Maybe RankMinorWitness)
+  , primeMinorRanks :: ![(Integer, Int, Maybe RankMinorWitness)]
+  } deriving (Eq, Show)
+
+-- | Enumerate minors in descending size, with exact Bareiss determinants.
+-- Intended for small abstract integer matrices only. Fixed prime controls
+-- illustrate rank loss under reduction, not infer exact rank from residues.
+minorRankProfile :: Matrix Integer -> Maybe MinorRankProfile
+minorRankProfile mat
+  | r < 0 || c < 0 || r > 4 || c > 4 ||
+      length (mData mat) /= r || any ((/= c) . length) (mData mat) = Nothing
+  | otherwise =
+      let minors =
+            [ RankMinorWitness rs cs
+                (bareissDeterminant (Matrix k k [[matGet mat i j | j <- cs] | i <- rs]))
+            | k <- reverse [1..min r c], rs <- choices k [0..r-1], cs <- choices k [0..c-1]]
+          first predicate = case filter (predicate . minorDeterminant) minors of
+            x:_ -> Just x
+            [] -> Nothing
+          rankOf = maybe 0 (length . minorRows)
+          exact = first (/= 0)
+          primeProfile p = let witness = first (\x -> x `mod` p /= 0)
+                           in (p, rankOf witness, witness)
+      in Just (MinorRankProfile (rankOf exact) exact (map primeProfile [2,3,5]))
+  where
+    r = matRows mat
+    c = matCols mat
+    choices 0 _ = [[]]
+    choices _ [] = []
+    choices k (x:xs) = map (x:) (choices (k-1) xs) ++ choices k xs
