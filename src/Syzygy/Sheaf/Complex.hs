@@ -39,12 +39,14 @@ module Syzygy.Sheaf.Complex
   , projectivePlaneComplex
   , skeletonColorClassCounts
   , skeletonColorings
+  , skeletonTreeCofactors
   ) where
 
 import GHC.Generics (Generic)
 import Data.List (sort, nub)
 import qualified Data.Map.Strict as Map
 import Syzygy.Linear.Matrix (Matrix(..), matMul, matZero)
+import Syzygy.Linear.Gaussian (bareissDeterminant)
 
 -- | A cell in a regular cell complex or simplicial complex.
 data Cell = Cell
@@ -221,3 +223,26 @@ skeletonColorings cc q
   | q < 0 = Nothing
   | otherwise = fmap (sum . zipWith (*) falling) (skeletonColorClassCounts cc)
   where falling = scanl (*) 1 [q, q-1 .. 0] ++ repeat 0
+
+-- | All vertex-deleted Laplacian cofactors of a bounded finite simplicial
+-- one-skeleton. Each equals the exact spanning-tree count; checking all
+-- choices makes root invariance explicit. Empty complex has no cofactors.
+-- Parallel listings of the same undirected edge are deduplicated.
+skeletonTreeCofactors :: CellComplex -> Maybe [(Int,Integer)]
+skeletonTreeCofactors cc
+  | any ((/= 1) . length . cellVertices) (cellsOfDim cc 0) = Nothing
+  | length verts > 32 || length (nub verts) /= length verts = Nothing
+  | any invalidEdge rawEdges = Nothing
+  | otherwise = Just [(root, cofactor root) | root <- verts]
+  where
+    verts = sort (concatMap cellVertices (cellsOfDim cc 0))
+    rawEdges = map cellVertices (cellsOfDim cc 1)
+    invalidEdge [a,b] = a == b || a `notElem` verts || b `notElem` verts
+    invalidEdge _ = True
+    adjacent a b = a /= b && ([a,b] `elem` rawEdges || [b,a] `elem` rawEdges)
+    entry u v | u == v = toInteger (length (filter (adjacent u) verts))
+              | adjacent u v = -1
+              | otherwise = 0
+    cofactor root =
+      let rest = filter (/=root) verts; n = length rest
+      in if n == 0 then 1 else bareissDeterminant (Matrix n n [[entry u v | v <- rest] | u <- rest])
