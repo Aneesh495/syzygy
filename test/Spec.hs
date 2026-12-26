@@ -63,7 +63,7 @@ import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (Matrix(..))
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
-import Syzygy.Linear.Gaussian (rref, matRank)
+import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
@@ -205,6 +205,25 @@ main = do
      pairMeanSquaredDifference (pairMoments []) == Nothing &&
      pairDifferenceVariance (pairMoments []) == Nothing)
  
+  assertTest "Minor rank profiles match independent exact RREF and direct 2x2 residues"
+    (and [let rows = [[a,b],[c,d]]
+              determinant = a*d-b*c
+              fieldRank p = if determinant `mod` p /= 0 then 2
+                            else if any (\x -> x `mod` p /= 0) [a,b,c,d] then 1 else 0
+              exact = matRank (Matrix 2 2 (map (map fromInteger) rows) :: Matrix Rational)
+          in case minorRankProfile (Matrix 2 2 rows) of
+               Nothing -> False
+               Just r -> rationalMinorRank r == exact &&
+                         all (\(p,k,w) -> k == fieldRank p &&
+                           maybe (k == 0) (\m -> minorDeterminant m `mod` p /= 0) w)
+                           (primeMinorRanks r)
+         | [a,b,c,d] <- sequence (replicate 4 [-2..2])])
+  assertTest "A nonzero rational minor can vanish in a finite field"
+    (case minorRankProfile (Matrix 3 3 [[-1,-1,-1],[-1,0,1],[-1,1,0]]) of
+       Just r -> rationalMinorRank r == 3 &&
+                 map (\(p,k,_) -> (p,k)) (primeMinorRanks r) == [(2,3),(3,2),(5,3)] &&
+                 maybe False ((== 3) . abs . minorDeterminant) (exactMinorWitness r)
+       Nothing -> False)
   let ff1 = ff 9 17
       ff2 = ff 11 17
   assertTest "FiniteField F_17 multiplication" (ffValue (ff1 * ff2) == 14)
