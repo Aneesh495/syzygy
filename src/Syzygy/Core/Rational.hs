@@ -120,16 +120,24 @@ convergents (a0:as) = go as (Rat a0 1) (Rat 1 0)
       in (Rat p1 q1) : go xs nextConv (Rat p1 q1)
 
 -- | Computes the best rational approximation to r with denominator bounded by maxDen
--- using the Stern-Brocot tree / continued fraction convergents.
+-- using convergents and the last admissible intermediate convergent.
+-- Equal errors prefer the smaller denominator, then the smaller value.
 approximate :: Integer -> Rat -> Rat
 approximate maxDen r@(Rat _ d)
-  | d <= maxDen = r
   | maxDen <= 0 = error "approximate: maxDen must be positive"
-  | otherwise   =
-      let cf = continuedFraction r
-          convs = convergents cf
-          validConvs = filter (\(Rat _ cd) -> cd <= maxDen) convs
-      in if null validConvs then Rat (floorRat r) 1 else last validConvs
+  | d <= maxDen = r
+  | otherwise   = go 0 1 1 0 (continuedFraction r)
+  where
+    go p0 q0 p1 q1 (a:as)
+      | q0 + a * q1 <= maxDen =
+          go p1 q1 (p0 + a * p1) (q0 + a * q1) as
+      | otherwise =
+          let k = (maxDen - q0) `div` q1
+              boundary = rat (p0 + k * p1) (q0 + k * q1)
+              convergent = rat p1 q1
+              key x = (abs (x - r), denominator x, x)
+          in if key boundary < key convergent then boundary else convergent
+    go _ _ p1 q1 [] = rat p1 q1
 
 -- | Formats a rational number as a decimal string up to a specified number of digits.
 toDecimalString :: Int -> Rat -> String
