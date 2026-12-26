@@ -118,5 +118,17 @@ class SolverVerifierTests(unittest.TestCase):
                     self.assertNotIn("ALL VERIFICATION TESTS PASSED", result.stdout)
 
 
+class PagesArtifactTests(unittest.TestCase):
+    def test_page_upload_and_deploy_have_matching_attempt_scoped_names(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/pages.yml").read_text()
+        upload = workflow.split("uses: actions/upload-pages-artifact@v3", 1)[1].split("- name: Deploy", 1)[0]
+        deploy = workflow.split("uses: actions/deploy-pages@v4", 1)[1]
+        expected = "github-pages-" + "$" + "{{ github.run_attempt }}"
+        self.assertIn("name: " + expected, upload)
+        self.assertIn("artifact_name: " + expected, deploy)
+        self.assertNotEqual(expected.replace("$" + "{{ github.run_attempt }}", "1"),
+                            expected.replace("$" + "{{ github.run_attempt }}", "2"))
+
+
 if __name__ == "__main__":
     unittest.main()
