@@ -24,7 +24,7 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
-import Data.List (permutations, nub, sort, subsequences)
+import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Syzygy.Core.BigInt
   ( extendedGCD
@@ -35,7 +35,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent)
@@ -119,6 +119,22 @@ main = do
   putStrLn "========================================================================"
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
+
+  -- Independent nondecreasing sample enumeration, not histogram compositions.
+  let sortedSamples 0 _ = [[]]
+      sortedSamples n lo = [x:xs | x <- [lo..3], xs <- sortedSamples (n-1) x]
+      directClasses n order =
+        [(head g,toInteger (length g)) | g <- group (sort
+          [[sum (map (^k) xs) | k <- [1..order]] | xs <- sortedSamples n (-3)])]
+      classCounts order = concat [map snd (directClasses n order) | n <- [4..7]]
+  assertTest "Bounded moment classes match all independent sorted sample controls"
+    (and [boundedMomentClasses n k == Just (directClasses n k) | n <- [0..7], k <- [1..4]])
+  assertTest "Two moments leave 821 ambiguous classes while three leave 24"
+    (length (filter (>1) (classCounts 2)) == 821 &&
+     length (filter (>1) (classCounts 3)) == 24 &&
+     length (classCounts 4) == 3312 && all (==1) (classCounts 4))
+  assertTest "Oversized finite moment studies are rejected"
+    (boundedMomentClasses 8 2 == Nothing && boundedMomentClasses 4 0 == Nothing)
 
   -- Independent labelled subsets, not the four-region coefficient formula.
   let jointOracle n k a b =
