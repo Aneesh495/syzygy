@@ -65,7 +65,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly)
+import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -159,6 +159,20 @@ main = do
 
   let dRes = diff (\t -> t * t + 2 * t) (3.0 :: Double)
   assertTest "Dual numbers automatic differentiation f'(3) = 2(3)+2 = 8" (dRes == 8.0)
+
+  assertTest "Exact Bernstein basis and cancellation-aware unit enclosure"
+    (uToBernstein (uPoly [0,1,-1]) == [0,rat 1 2,0] &&
+     uUnitRange (uPoly [0,1,-1]) == (0,rat 1 2) &&
+     uUnitRange (uPoly []) == (0,0))
+  assertTest "Bernstein reconstruction and prefix containment on 625 signed vectors"
+    (and [let p = uPoly (map (\x -> rat x 1) cs)
+              bs = uToBernstein p
+              (lo, hi) = uUnitRange p
+              prefix = tail (scanl (+) 0 (map (\x -> rat x 1) cs))
+          in uFromBernstein bs == p && minimum prefix <= lo && hi <= maximum prefix &&
+             all (\x -> let y = sum [rat a 1 * x^i | (i,a) <- zip [0::Int ..] cs]
+                        in lo <= y && y <= hi) [rat j 8 | j <- [0..8]]
+         | cs <- sequence (replicate 4 [-2..2])])
 
   -- Group 2: Monomials and Orderings
   putStrLn "\n--- [Group 2/10] Monomials and Orderings ---"

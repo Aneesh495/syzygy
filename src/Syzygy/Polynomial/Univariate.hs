@@ -19,9 +19,13 @@ module Syzygy.Polynomial.Univariate
   , uDiscriminant
   , uSquareFree
   , uCauchyBound
+  , uToBernstein
+  , uFromBernstein
+  , uUnitRange
   ) where
 
-import Syzygy.Core.Rational (Rat)
+import Syzygy.Core.Rational (Rat, rat)
+import Syzygy.Core.BigInt (binomial)
 
 -- | Dense univariate polynomial c_0 + c_1*x + ... + c_d*x^d
 -- represented as a coefficient list in ASCENDING degree order.
@@ -239,6 +243,30 @@ uCauchyBound (UnivariatePoly cs) =
           ai = map abs (init coeffs)
           maxRatio = maximum [ c / an | c <- ai ]
       in 1 + maxRatio
+
+-- | Exact Bernstein coordinates on [0,1]. The zero polynomial has
+-- one coefficient, so its hull is the singleton zero.
+uToBernstein :: UnivariatePoly Rat -> [Rat]
+uToBernstein (UnivariatePoly cs) =
+  case trimU cs of
+    [] -> [0]
+    xs -> let n = toInteger (length xs - 1)
+          in [sum [c * rat (binomial k i) (binomial n i)
+                  | (i,c) <- zip [0..k] xs] | k <- [0..n]]
+
+-- | Independently expand the Bernstein basis back to ascending powers.
+uFromBernstein :: [Rat] -> UnivariatePoly Rat
+uFromBernstein [] = uPoly []
+uFromBernstein bs =
+  let n = toInteger (length bs - 1)
+  in uPoly [sum [b * fromInteger (binomial n k * binomial (n-k) (j-k))
+                    * (if even (j-k) then 1 else -1)
+                | (k,b) <- zip [0..j] bs] | j <- [0..n]]
+
+-- | Convex-hull enclosure, not necessarily the exact extrema.
+-- The Bernstein basis is nonnegative and sums to one on [0,1].
+uUnitRange :: UnivariatePoly Rat -> (Rat, Rat)
+uUnitRange p = let bs = uToBernstein p in (minimum bs, maximum bs)
 
 instance (Show c, Eq c, Num c) => Show (UnivariatePoly c) where
   show (UnivariatePoly cs) =
