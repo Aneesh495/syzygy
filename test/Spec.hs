@@ -25,6 +25,7 @@ module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
 import Data.List (permutations)
+import Data.Word (Word8)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -59,7 +60,7 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense)
+import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (Matrix(..))
 import Syzygy.Linear.Gaussian (rref, matRank)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
@@ -219,6 +220,13 @@ main = do
               expected = [oracle i | i <- [0..2]]
           in svecToDense (svecFromList 3 entries) == Vector 3 expected
          | entries <- sequence (replicate 3 [(i,v) | i <- [-1..3], v <- [-1,0,1::Integer]])])
+  assertTest "Sparse scaling removes zero products in a finite modular ring"
+    (and [let expected = [(i,c*v) | (i,v) <- [(0,a),(1,b)], c*v /= 0]
+              scaled = svecScale c (svecFromList 2 [(0,a),(1,b)])
+          in svecToList scaled == expected &&
+             svecToDense scaled == Vector 2 [c*a,c*b]
+         | c <- [0,1,2,3,16,128,255::Word8],
+           a <- [0,1,2,16,128,255], b <- [0,1,2,16,128,255]])
   assertTest "Closed interval signum is tight at one-sided zero"
     (signum (interval 0 3) == interval 0 1 &&
      signum (interval (-3) 0) == interval (-1) 0)

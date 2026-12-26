@@ -123,7 +123,7 @@ svecAdd (SparseVector d1 m1) (SparseVector d2 m2)
 svecScale :: (Eq a, Num a) => a -> SparseVector a -> SparseVector a
 svecScale 0 (SparseVector d _) = SparseVector d Map.empty
 svecScale c (SparseVector d m) =
-  let scaled = Map.map (c *) m
+  let scaled = Map.filter (/= 0) (Map.map (c *) m)
   in SparseVector d scaled
 
 -- | Sparse vector dot product.
