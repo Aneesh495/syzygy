@@ -24,6 +24,8 @@ module Syzygy.Polynomial.Univariate
   , uUnitRange
   , uGaussianBinomial
   , uMahonian
+  , CoefficientShape(..)
+  , uCoefficientShape
   ) where
 
 import Syzygy.Core.Rational (Rat, rat)
@@ -302,3 +304,28 @@ instance (Show c, Eq c, Num c) => Show (UnivariatePoly c) where
             formatTerm (i, c) = show c ++ "*x^" ++ show i
             terms = [ formatTerm (i, c) | (i, c) <- zip [0 :: Int ..] trimmed, c /= 0 ]
         in if null terms then "0" else unwords terms
+
+-- | Exact shape of a nonzero polynomial with nonnegative integer coefficients.
+-- Indices are original ascending powers, including gaps inside the support.
+-- A local minor is c_i^2 - c_(i-1)c_(i+1); internal zero runs are checked
+-- separately, since local nonnegative minors alone do not exclude long gaps.
+data CoefficientShape = CoefficientShape
+  { shapeUnimodal :: Bool
+  , shapeLogConcave :: Bool
+  , shapeInternalZeros :: [Int]
+  , shapeNegativeMinors :: [(Int,Integer)]
+  } deriving (Eq, Show)
+
+uCoefficientShape :: UnivariatePoly Integer -> Maybe CoefficientShape
+uCoefficientShape (UnivariatePoly raw)
+  | null cs || any (< 0) cs = Nothing
+  | otherwise =
+      let lo = length (takeWhile (== 0) cs)
+          support = drop lo cs
+          gaps = [i | (i,c) <- zip [lo..] support, c == 0]
+          negatives = [(i,b*b-a*c) | (i,(a,b,c)) <-
+                        zip [1..] (zip3 cs (drop 1 cs) (drop 2 cs)), b*b < a*c]
+          rising = dropWhile (uncurry (<=)) (zip support (drop 1 support))
+          unimodal = all (uncurry (>=)) rising
+      in Just (CoefficientShape unimodal (null gaps && null negatives) gaps negatives)
+  where cs = trimU raw
