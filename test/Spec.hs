@@ -62,7 +62,7 @@ import Syzygy.Polynomial.Arithmetic
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (Matrix(..))
+import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
@@ -628,6 +628,14 @@ main = do
      profile [0,1,0,0,1,0] == Just (CoefficientShape False False [2,3] []) &&
      profile [0,2,4,2,0] == Just (CoefficientShape True True [] []) &&
      profile [0,0] == Nothing && profile [1,-1,1] == Nothing)
+
+  assertTest "Zero-dimensional matrices preserve declared shapes under transpose and multiplication"
+    (and [matTranspose (matTranspose (matZero r c :: Matrix Integer)) == matZero r c &&
+          matTranspose (matZero r c :: Matrix Integer) == matZero c r | r <- [0..4], c <- [0..4]] &&
+     and [matMul (matZero r k :: Matrix Integer) (matZero k c) == matZero r c
+          | r <- [0..4], k <- [0..4], c <- [0..4]] &&
+     matFromCols [[], [], []] == (Matrix 0 3 [] :: Matrix Integer) &&
+     matMul (Matrix 2 0 [[],[]]) (Matrix 0 3 []) == (Matrix 2 3 [[0,0,0],[0,0,0]] :: Matrix Integer))
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
