@@ -88,8 +88,10 @@ data SparseVector a = SparseVector
 -- | Constructs a sparse vector from an association list [(index, value)].
 svecFromList :: (Eq a, Num a) => Int -> [(Int, a)] -> SparseVector a
 svecFromList d entries =
-  let nonZero = filter (\(idx, val) -> idx >= 0 && idx < d && val /= 0) entries
-  in SparseVector d (Map.fromList nonZero)
+  let valid = filter (\(idx, _) -> idx >= 0 && idx < d) entries
+      -- Map.fromList keeps the last value. Filter zero after resolving
+      -- duplicate indices, so a final explicit zero removes an earlier value.
+  in SparseVector d (Map.filter (/= 0) (Map.fromList valid))
 
 -- | Converts a sparse vector to an association list of non-zero entries.
 svecToList :: SparseVector a -> [(Int, a)]

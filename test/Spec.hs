@@ -59,7 +59,7 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (Vector(..), vecDot)
+import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense)
 import Syzygy.Linear.Matrix (Matrix(..))
 import Syzygy.Linear.Gaussian (rref, matRank)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
@@ -212,6 +212,13 @@ main = do
       iv2 = interval (rat 2 1) (rat 4 1)
   assertTest "Interval arithmetic addition" (iv1 + iv2 == interval (rat 3 1) (rat 7 1))
 
+  assertTest "Sparse vector last duplicate value includes explicit zero"
+    (svecToList (svecFromList 3 [(0,1::Integer),(0,0),(1,2),(1,3)]) == [(1,3)])
+  assertTest "Sparse duplicate assignments match finite dense overwrite oracle"
+    (and [let oracle i = foldl (\old (j,v) -> if i == j then v else old) 0 entries
+              expected = [oracle i | i <- [0..2]]
+          in svecToDense (svecFromList 3 entries) == Vector 3 expected
+         | entries <- sequence (replicate 3 [(i,v) | i <- [-1..3], v <- [-1,0,1::Integer]])])
   let dRes = diff (\t -> t * t + 2 * t) (3.0 :: Double)
   assertTest "Dual numbers automatic differentiation f'(3) = 2(3)+2 = 8" (dRes == 8.0)
 
