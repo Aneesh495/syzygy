@@ -24,7 +24,7 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
-import Data.List (permutations)
+import Data.List (permutations, nub, sort)
 import Data.Word (Word8)
 import Syzygy.Core.BigInt
   ( extendedGCD
@@ -74,7 +74,7 @@ import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitR
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
-import Syzygy.Invariant.FiniteGroup (cyclicGroup)
+import Syzygy.Invariant.FiniteGroup (cyclicGroup, CircleColorOrbits(..), circleColorOrbits)
 import Syzygy.Invariant.Reynolds (reynoldsOperator, isInvariantPolynomial)
 import Syzygy.Invariant.Molien (molienSeries)
 import Syzygy.Tropical.Semiring
@@ -208,6 +208,27 @@ main = do
       ff2 = ff 11 17
   assertTest "FiniteField F_17 multiplication" (ffValue (ff1 * ff2) == 14)
   assertTest "FiniteField F_17 multiplicative inverse" (ffValue (ff1 * ffRecip ff1) == 1)
+  assertTest "Cyclic and dihedral coloring Burnside witnesses match direct word orbits"
+    (and [let words' = sequence (replicate n [0..q-1])
+              rotate k w = drop k w ++ take k w
+              transforms w = [rotate k w | k <- [0..n-1]] ++
+                  (if reflected then [rotate k (reverse w) | k <- [0..n-1]] else [])
+              canonical w = minimum (transforms w)
+              classes = length (nub (map canonical words'))
+              effective = length (nub (transforms [0..toInteger n-1]))
+          in case circleColorOrbits n q reflected of
+               Nothing -> False
+               Just r -> colorActionSize r == effective &&
+                         colorOrbitCount r == toInteger classes &&
+                         sum (colorFixedCounts r) == toInteger effective * toInteger classes &&
+                         maximum (colorFixedCounts r) == q ^ n
+         | n <- [1..7], q <- [2,3], reflected <- [False,True]])
+  assertTest "Nonfree coloring action is not raw count divided by nominal group order"
+    (case circleColorOrbits 3 2 True of
+       Just r -> colorActionSize r == 6 && colorOrbitCount r == 4 &&
+                 sort (colorFixedCounts r) == [2,2,4,4,4,8]
+       Nothing -> False)
+
 
   let iv1 = interval (rat 1 1) (rat 3 1)
       iv2 = interval (rat 2 1) (rat 4 1)
