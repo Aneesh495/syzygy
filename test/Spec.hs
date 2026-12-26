@@ -219,6 +219,14 @@ main = do
               expected = [oracle i | i <- [0..2]]
           in svecToDense (svecFromList 3 entries) == Vector 3 expected
          | entries <- sequence (replicate 3 [(i,v) | i <- [-1..3], v <- [-1,0,1::Integer]])])
+  assertTest "Closed interval signum is tight at one-sided zero"
+    (signum (interval 0 3) == interval 0 1 &&
+     signum (interval (-3) 0) == interval (-1) 0)
+  assertTest "Exact sign hull matches independent sampled rational endpoints"
+    (and [let values = [signum (rat k 2) | k <- [a..b]]
+          in signum (interval (rat a 2) (rat b 2)) ==
+             interval (minimum values) (maximum values)
+         | a <- [-4..4], b <- [a..4]])
   let dRes = diff (\t -> t * t + 2 * t) (3.0 :: Double)
   assertTest "Dual numbers automatic differentiation f'(3) = 2(3)+2 = 8" (dRes == 8.0)
 
