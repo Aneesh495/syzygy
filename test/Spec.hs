@@ -36,7 +36,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
   pairCenteredCovariance, pairDifferenceVariance)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
-import Syzygy.Core.Interval (interval)
+import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (diff)
 import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial)
 import Syzygy.Monomial.Sparse
@@ -227,6 +227,22 @@ main = do
           in signum (interval (rat a 2) (rat b 2)) ==
              interval (minimum values) (maximum values)
          | a <- [-4..4], b <- [a..4]])
+  assertTest "Closed union preserves points and removes only genuine overlaps"
+    (intervalUnionComponents [interval 0 1, interval 1 2, interval 4 4] ==
+     Just [interval 0 2, interval 4 4] &&
+     intervalUnionWidth [interval 0 2, interval 1 3, interval 1 1] == Just 3 &&
+     intervalUnionComponents [Interval 2 1] == Nothing)
+  assertTest "Exact closed union agrees with finite point/half-step cell oracle"
+    (and [let xs = map (\(a,b) -> interval (rat a 1) (rat b 1)) rows
+              samples = [rat n 2 | n <- [0..8]]
+              expectedWidth = fromInteger (toInteger (length
+                 [j | j <- [0..3], any (inInterval (rat (2*j+1) 2)) xs]))
+          in case intervalUnionComponents xs of
+               Nothing -> False
+               Just ys -> all (\p -> any (inInterval p) xs == any (inInterval p) ys) samples &&
+                          intervalUnionWidth xs == Just expectedWidth &&
+                          intervalUnionComponents (reverse xs) == Just ys
+         | rows <- sequence (replicate 3 [(a,b) | a <- [0..4], b <- [a..4]])])
   let dRes = diff (\t -> t * t + 2 * t) (3.0 :: Double)
   assertTest "Dual numbers automatic differentiation f'(3) = 2(3)+2 = 8" (dRes == 8.0)
 

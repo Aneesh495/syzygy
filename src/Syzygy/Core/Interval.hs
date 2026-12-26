@@ -18,8 +18,11 @@ module Syzygy.Core.Interval
   , intervalPow
   , intervalNewtonStep
   , bisectInterval
+  , intervalUnionComponents
+  , intervalUnionWidth
   ) where
 
+import Data.List (sortOn, foldl')
 import GHC.Generics (Generic)
 import Syzygy.Core.Rational (Rat(..), rat)
 
@@ -116,6 +119,24 @@ intervalNewtonStep f fPrime iv@(Interval _ _) =
        let step = pointInterval fm / fPrimeX
            nX = pointInterval m - step
        in intervalIntersect iv nX
+
+-- | Canonical exact closed union, preserving point components. Two touching
+-- components merge; a strict gap is never filled as a convex hull would.
+-- The public record constructor may supply invalid order; reject it.
+intervalUnionComponents :: [Interval] -> Maybe [Interval]
+intervalUnionComponents xs
+  | any (\(Interval lo hi) -> lo > hi) xs = Nothing
+  | otherwise = Just (reverse (foldl' insert [] (sortOn intervalLower xs)))
+  where
+    insert [] x = [x]
+    insert (Interval lo hi : rest) (Interval a b)
+      | a <= hi = Interval lo (max hi b) : rest
+      | otherwise = Interval a b : Interval lo hi : rest
+
+-- | Exact length of the union, not total length counted with multiplicity.
+-- Isolated points remain in the component list but contribute zero measure.
+intervalUnionWidth :: [Interval] -> Maybe Rat
+intervalUnionWidth xs = fmap (sum . map intervalWidth) (intervalUnionComponents xs)
 
 instance Show Interval where
   show (Interval lo hi) = "[" ++ show lo ++ ", " ++ show hi ++ "]"
