@@ -22,10 +22,13 @@ module Syzygy.Polynomial.Univariate
   , uToBernstein
   , uFromBernstein
   , uUnitRange
+  , uGaussianBinomial
+  , uMahonian
   ) where
 
 import Syzygy.Core.Rational (Rat, rat)
 import Syzygy.Core.BigInt (binomial)
+import Data.List (foldl')
 
 -- | Dense univariate polynomial c_0 + c_1*x + ... + c_d*x^d
 -- represented as a coefficient list in ASCENDING degree order.
@@ -267,6 +270,27 @@ uFromBernstein bs =
 -- The Bernstein basis is nonnegative and sums to one on [0,1].
 uUnitRange :: UnivariatePoly Rat -> (Rat, Rat)
 uUnitRange p = let bs = uToBernstein p in (minimum bs, maximum bs)
+
+-- | Graded dimension polynomial of binary words with k ones and n-k zeros,
+-- with degree the inversion count. Pascal recurrence splits on the final
+-- symbol; a final zero adds k inversions. Bounded deliberately for dense use.
+uGaussianBinomial :: Int -> Int -> Maybe (UnivariatePoly Integer)
+uGaussianBinomial n k
+  | n < 0 || n > 64 || k < 0 || k > n = Nothing
+  | otherwise = Just (foldl' step [uPoly [1]] [1..n] !! k)
+  where
+    step row m =
+      [uPoly (unUPoly (uAdd (at row (j-1)) (uPoly (replicate j 0 ++ unUPoly (at row j)))))
+      | j <- [0..min m k]]
+    at row j = if j < 0 || j >= length row then uPoly [] else row !! j
+
+-- | Graded dimension polynomial of permutations of n distinct labels:
+-- the coefficient of x^d counts permutations with d inversions.
+-- Insertion of the largest label contributes any exponent 0..i-1 once.
+uMahonian :: Int -> Maybe (UnivariatePoly Integer)
+uMahonian n
+  | n < 0 || n > 64 = Nothing
+  | otherwise = Just (foldl' (\p i -> uMul p (uPoly (replicate i 1))) (uPoly [1]) [1..n])
 
 instance (Show c, Eq c, Num c) => Show (UnivariatePoly c) where
   show (UnivariatePoly cs) =

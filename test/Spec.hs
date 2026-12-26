@@ -71,7 +71,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange)
+import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -141,6 +141,23 @@ main = do
        Nothing -> False)
   assertTest "Divisibility profiles reject mixed arity and negative exponents"
     (divisibilityProfile [[0],[0,0]] == Nothing && divisibilityProfile [[-1]] == Nothing)
+
+  let invCount xs = length [() | (i,a) <- zip [0::Int ..] xs, b <- drop (i+1) xs, a > b]
+      hist d xs = [toInteger (length (filter (==i) xs)) | i <- [0..d]]
+      allPerms n = map invCount (permutations [1..n])
+      wordsOf n k = [xs | xs <- sequence (replicate n [0::Int,1]), sum xs == k]
+  assertTest "Mahonian polynomial matches direct permutation enumeration through eight"
+    (and [fmap unUPoly (uMahonian n) == Just (hist (n*(n-1) `div` 2) (allPerms n)) | n <- [0..8]])
+  assertTest "Gaussian binomial graded dimensions match all binary words through eight"
+    (and [fmap unUPoly (uGaussianBinomial n k) ==
+          Just (hist (k*(n-k)) (map invCount (wordsOf n k)))
+         | n <- [0..8], k <- [0..n]])
+  assertTest "Grading rejects invalid dimensions and preserves polynomial symmetry"
+    (uMahonian (-1) == Nothing && uGaussianBinomial 65 1 == Nothing &&
+     uGaussianBinomial 4 5 == Nothing &&
+     case uMahonian 12 of
+       Just p -> let cs = unUPoly p in cs == reverse cs && sum cs == product [1..12]
+       Nothing -> False)
 
   -- Group 1: Core Rings and Number Fields
   putStrLn "\n--- [Group 1/10] Number Theory and Algebraic Fields ---"
