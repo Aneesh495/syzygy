@@ -93,7 +93,7 @@ import Syzygy.Sheaf.Complex
   ( circleComplex
   , torusComplex
   , verifyBoundarySquareZero
-  , fromSimplices, skeletonColorClassCounts, skeletonColorings
+  , fromSimplices, skeletonColorClassCounts, skeletonColorings, skeletonTreeCofactors
   )
 import Syzygy.Sheaf.CellularSheaf (CellularSheaf(..), constantSheaf1D)
 import Syzygy.Sheaf.Cohomology
@@ -475,6 +475,19 @@ main = do
 
   -- Group 10: Cellular Sheaf Theory & Hodge Laplacians
   putStrLn "\n--- [Group 10/10] Cellular Sheaf Cohomology & Hodge Theory ---"
+  let treeVerts = [0..4]
+      treeEdges = [(u,v) | u <- treeVerts, v <- treeVerts, u < v]
+      connected es = let step seen = nub (seen ++ [v | (u,v) <- es, u `elem` seen] ++ [u | (u,v) <- es, v `elem` seen])
+                     in length (iterate step [0] !! 4) == 5
+      countTrees es = toInteger (length [ts | ts <- subsequences es, length ts == 4, connected ts])
+      cofactorValid es = skeletonTreeCofactors (fromSimplices (map (:[]) treeVerts ++ [[u,v] | (u,v)<-es]))
+                         == Just [(v, countTrees es) | v<-treeVerts]
+  assertTest "All 1024 five-vertex skeleton cofactors match finite tree enumeration"
+    (all cofactorValid (subsequences treeEdges))
+  assertTest "Cycle cofactors are root-independent and singleton has one tree"
+    (skeletonTreeCofactors (circleComplex 5) == Just [(v,5)|v<-[0..4]] &&
+     skeletonTreeCofactors (fromSimplices [[7]]) == Just [(7,1)] &&
+     skeletonTreeCofactors (fromSimplices []) == Just [])
   let oddCycle = circleComplex 5
   assertTest "Odd cycle needs three colors despite clique bound two"
     (skeletonColorClassCounts oddCycle == Just [0,0,0,5,5,1] &&
