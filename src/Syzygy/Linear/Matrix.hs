@@ -122,7 +122,7 @@ matMul :: forall a. Num a => Matrix a -> Matrix a -> Matrix a
 matMul (Matrix r1 c1 rows1) (Matrix r2 c2 rows2)
   | c1 /= r2 = error "matMul: inner dimensions do not match"
   | otherwise =
-      let cols2 = transpose rows2
+      let cols2 = if r2 == 0 then replicate c2 [] else transpose rows2
           newRows = [ [ sum (zipWith (*) row col) | col <- cols2 ] | row <- rows1 ]
       in Matrix r1 c2 newRows
 
@@ -138,7 +138,7 @@ matVecMul mat v
 -- | Transpose of a matrix: A^T.
 matTranspose :: Matrix a -> Matrix a
 matTranspose (Matrix r cols rows) =
-  Matrix cols r (transpose rows)
+  Matrix cols r (if r == 0 then replicate cols [] else transpose rows)
 
 -- | Trace of a square matrix: sum of diagonal entries.
 matTrace :: Num a => Matrix a -> a
