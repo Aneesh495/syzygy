@@ -32,7 +32,9 @@ import Syzygy.Core.BigInt
   , binomial
   , chineseRemainder
   )
-import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString)
+import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
+  mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
+  pairCenteredCovariance, pairDifferenceVariance)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (interval)
 import Syzygy.Core.Dual (diff)
@@ -176,6 +178,31 @@ main = do
     (approximate 7 (rat 3 7) == rat 3 7 &&
      approximate 1 (rat 1 2) == rat 0 1)
 
+  assertTest "Exact pair summaries merge and match direct centered arithmetic"
+    (and [let summary = pairMoments rows
+              n = fromIntegral (length rows)
+              diffs = [x-y | (x,y) <- rows]
+              mx = sum (map fst rows)/n
+              my = sum (map snd rows)/n
+              md = sum diffs/n
+              direct = sum [d*d | d <- diffs]/n
+              covariance = sum [(x-mx)*(y-my) | (x,y) <- rows]/n
+              variance = sum [(d-md)^2 | d <- diffs]/n
+          in pairMomentCount summary == 3 &&
+             pairMeanSquaredDifference summary == Just direct &&
+             pairCenteredCovariance summary == Just covariance &&
+             pairDifferenceVariance summary == Just variance &&
+             summary == pairMoments (reverse rows) &&
+             all (\i -> summary == mergePairMoments (pairMoments (take i rows))
+                                                     (pairMoments (drop i rows))) [0..3]
+         | let grid = [rat (-1) 3, 0, rat 2 5],
+           rows <- sequence (replicate 3 [(x,y) | x <- grid, y <- grid])])
+  assertTest "Pair moments distinguish opposite covariance and empty state"
+    (pairCenteredCovariance (pairMoments [(0,0),(1,1)]) == Just (rat 1 4) &&
+     pairCenteredCovariance (pairMoments [(0,1),(1,0)]) == Just (rat (-1) 4) &&
+     pairMeanSquaredDifference (pairMoments []) == Nothing &&
+     pairDifferenceVariance (pairMoments []) == Nothing)
+ 
   let ff1 = ff 9 17
       ff2 = ff 11 17
   assertTest "FiniteField F_17 multiplication" (ffValue (ff1 * ff2) == 14)

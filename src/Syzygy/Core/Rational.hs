@@ -18,9 +18,17 @@ module Syzygy.Core.Rational
   , ceilingRat
   , isZeroRat
   , isOneRat
+  , PairMoments
+  , pairMoments
+  , mergePairMoments
+  , pairMomentCount
+  , pairMeanSquaredDifference
+  , pairCenteredCovariance
+  , pairDifferenceVariance
   ) where
 
 import GHC.Generics (Generic)
+import Data.List (foldl')
 import qualified Data.Ratio as R
 import Syzygy.Core.BigInt (extendedGCD)
 
@@ -199,3 +207,39 @@ instance RealFrac Rat where
   properFraction (Rat n d) =
     let (q, r) = n `quotRem` d
     in (fromInteger q, Rat r d)
+
+
+-- | Exact sufficient statistics for finite abstract pairs (x,y). The
+-- constructor is private: a summary can only be built or merged from samples.
+data PairMoments = PairMoments !Integer !Rat !Rat !Rat !Rat !Rat
+  deriving (Eq, Show)
+
+pairMoments :: [(Rat, Rat)] -> PairMoments
+pairMoments = foldl' step (PairMoments 0 0 0 0 0 0)
+  where
+    step (PairMoments n sx sy sxx sxy syy) (x,y) =
+      PairMoments (n+1) (sx+x) (sy+y) (sxx+x*x) (sxy+x*y) (syy+y*y)
+
+-- | Merge disjoint finite batches with no reconstruction or rounding.
+mergePairMoments :: PairMoments -> PairMoments -> PairMoments
+mergePairMoments (PairMoments n x y xx xy yy) (PairMoments m a b aa ab bb) =
+  PairMoments (n+m) (x+a) (y+b) (xx+aa) (xy+ab) (yy+bb)
+
+pairMomentCount :: PairMoments -> Integer
+pairMomentCount (PairMoments n _ _ _ _ _) = n
+
+pairMeanSquaredDifference :: PairMoments -> Maybe Rat
+pairMeanSquaredDifference (PairMoments 0 _ _ _ _ _) = Nothing
+pairMeanSquaredDifference (PairMoments n _ _ xx xy yy) =
+  Just ((xx - 2*xy + yy) / fromInteger n)
+
+pairCenteredCovariance :: PairMoments -> Maybe Rat
+pairCenteredCovariance (PairMoments 0 _ _ _ _ _) = Nothing
+pairCenteredCovariance (PairMoments n x y _ xy _) =
+  let k = fromInteger n in Just (xy/k - (x/k)*(y/k))
+
+-- | Population variance of x-y; the signed cross term is essential.
+pairDifferenceVariance :: PairMoments -> Maybe Rat
+pairDifferenceVariance (PairMoments 0 _ _ _ _ _) = Nothing
+pairDifferenceVariance (PairMoments n x y xx xy yy) =
+  let k = fromInteger n in Just ((xx - 2*xy + yy)/k - ((x-y)/k)^2)
