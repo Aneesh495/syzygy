@@ -93,6 +93,7 @@ import Syzygy.Sheaf.Complex
   ( circleComplex
   , torusComplex
   , verifyBoundarySquareZero
+  , fromSimplices, skeletonColorClassCounts, skeletonColorings
   )
 import Syzygy.Sheaf.CellularSheaf (CellularSheaf(..), constantSheaf1D)
 import Syzygy.Sheaf.Cohomology
@@ -457,6 +458,22 @@ main = do
 
   -- Group 10: Cellular Sheaf Theory & Hodge Laplacians
   putStrLn "\n--- [Group 10/10] Cellular Sheaf Cohomology & Hodge Theory ---"
+  let oddCycle = circleComplex 5
+  assertTest "Odd cycle needs three colors despite clique bound two"
+    (skeletonColorClassCounts oddCycle == Just [0,0,0,5,5,1] &&
+     skeletonColorings oddCycle 2 == Just 0 && skeletonColorings oddCycle 3 == Just 30)
+  let pairs = [(u,v) | u <- [0..3], v <- [u+1..3]]
+      graphs = [ [ [u,v] | ((u,v),True) <- zip pairs bits] | bits <- sequence (replicate 6 [False,True])]
+      oracle edges q = toInteger (length [cs | cs <- sequence (replicate 4 [0..q-1]),
+                                             all (\edge -> case edge of
+                                               [u,v] -> cs !! u /= cs !! v
+                                               _ -> False) edges])
+  assertTest "One-skeleton chromatic coefficients agree with 192 labeled assignment oracles"
+    (and [skeletonColorings (fromSimplices ([[0],[1],[2],[3]] ++ edges)) q == Just (oracle edges q)
+         | edges <- graphs, q <- [1..3]])
+  assertTest "Empty complex has one empty coloring and oversized domains are rejected"
+    (skeletonColorings (fromSimplices []) 0 == Just 1 &&
+     skeletonColorClassCounts (fromSimplices (map (:[]) [0..8])) == Nothing)
   let s1 = circleComplex 4
   assertTest "Simplicial complex boundary square zero (d^2 = 0)" (verifyBoundarySquareZero s1 1)
 
