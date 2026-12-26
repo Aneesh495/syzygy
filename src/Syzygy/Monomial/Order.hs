@@ -11,9 +11,14 @@ module Syzygy.Monomial.Order
   , cmpMatrix
   , monomialDegree
   , monomialSupport
+  , DivisibilityProfile(..)
+  , divisibilityProfile
   ) where
 
 import GHC.Generics (Generic)
+import Data.List (foldl', sort, nub)
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
 
 -- | Monomial ordering for multivariate polynomials.
 -- Satisfies well-ordering and compatibility with polynomial multiplication:
@@ -102,3 +107,61 @@ compareMonomial DegLex alpha beta = cmpDegLex alpha beta
 compareMonomial DegRevLex alpha beta = cmpDegRevLex alpha beta
 compareMonomial (BlockOrder k o1 o2) alpha beta = cmpBlock k o1 o2 alpha beta
 compareMonomial (MatrixOrder m) alpha beta = cmpMatrix m alpha beta
+
+
+-- | Width of a finite set of monomials under componentwise divisibility,
+-- not under the total algebraic monomial ordering. Equal-degree groups give
+-- a lower bound, never a universal equality.
+data DivisibilityProfile = DivisibilityProfile
+  { divisibilityWidth :: !Int
+  , degreeLayerLowerBound :: !Int
+  , divisibilityAntichain :: ![[Int]]
+  , divisibilityChains :: ![[[Int]]]
+  } deriving (Eq, Show)
+
+divisibilityProfile :: [[Int]] -> Maybe DivisibilityProfile
+divisibilityProfile input
+  | any (any (<0)) input = Nothing
+  | any ((/= arity) . length) input = Nothing
+  | n > 128 = Nothing
+  | otherwise =
+      let right = foldl' (\m u -> case fst (augment m u S.empty) of
+                                  Just result -> result; Nothing -> m) M.empty ids
+          successor = M.fromList [(u,v) | (v,u) <- M.toList right]
+          roots = filter (`M.notMember` right) ids
+          chain u = u : maybe [] chain (M.lookup u successor)
+          chains = map (map (values !!) . chain) roots
+          starts = [(False,u) | u <- ids, M.notMember u successor]
+          visit [] seen = seen
+          visit (node@(side,u):pending) seen
+            | S.member node seen = visit pending seen
+            | otherwise =
+                let next = if side then maybe [] (\v -> [(False,v)]) (M.lookup u right)
+                           else [(True,v) | v <- neighbors u, M.lookup u successor /= Just v]
+                in visit (next ++ pending) (S.insert node seen)
+          reached = visit starts S.empty
+          anti = [values !! i | i <- ids, S.member (False,i) reached, S.notMember (True,i) reached]
+          width = n - M.size right
+          layers = M.fromListWith (+) [(sum (map toInteger v), 1::Int) | v <- values]
+          lower = maximum (0 : M.elems layers)
+      in if length anti == width && length chains == width
+         then Just (DivisibilityProfile width lower anti chains) else Nothing
+  where
+    values = sort (nub input)
+    n = length values
+    ids = [0..n-1]
+    arity = case input of [] -> 0; (x:_) -> length x
+    below a b = a /= b && and (zipWith (<=) a b)
+    neighbors u = [v | v <- ids, below (values !! u) (values !! v)]
+    augment m u seen = try (neighbors u) seen
+      where
+        try [] vis = (Nothing,vis)
+        try (v:vs) vis
+          | S.member v vis = try vs vis
+          | otherwise =
+              let vis' = S.insert v vis
+              in case M.lookup v m of
+                   Nothing -> (Just (M.insert v u m),vis')
+                   Just old -> case augment m old vis' of
+                     (Just result,visited) -> (Just (M.insert v u result),visited)
+                     (Nothing,visited) -> try vs visited
