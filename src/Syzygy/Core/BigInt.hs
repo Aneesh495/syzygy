@@ -67,9 +67,11 @@ modPow base expVal modulus
       in go b' e' acc'
 
 -- | Chinese Remainder Theorem.
--- Given a list of (remainder, modulus) pairs where moduli are pairwise coprime,
--- finds (x, M) such that x is congruent to each remainder modulo its modulus,
--- where M is the product of all moduli and 0 <= x < M.
+-- Given a list of (remainder, positive modulus) pairs, finds the canonical
+-- solution class (x, M), where M is the least common multiple of the moduli
+-- and 0 <= x < M. Shared factors are permitted: any incompatible pair
+-- modulo its greatest common divisor makes the result Nothing.
+-- The empty system denotes all integers, represented by (0, 1).
 chineseRemainder :: [(Integer, Integer)] -> Maybe (Integer, Integer)
 chineseRemainder [] = Just (0, 1)
 chineseRemainder pairs

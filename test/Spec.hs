@@ -24,11 +24,13 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
+import Data.List (permutations)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
   , isPrime
   , binomial
+  , chineseRemainder
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
@@ -120,6 +122,32 @@ main = do
   assertTest "Modular exponentiation" (modPow 2 10 1000 == 24)
   assertTest "Miller-Rabin prime test" (isPrime 104729 && not (isPrime 104727))
   assertTest "Combinatorial binomial coefficient" (binomial 6 3 == 20)
+
+  -- Independent finite oracle scans the entire product period, deriving
+  -- the least period from successive hits, never calling gcd/lcm.
+  let residueDomain = [(r,m) | m <- [1..8], r <- [0..m-1]]
+      bruteClass eq =
+        let limit = product (map snd eq)
+            hits = [x | x <- [0..limit-1],
+                        all (\(r,m) -> x `mod` m == r `mod` m) eq]
+        in case hits of
+             [] -> Nothing
+             x:y:_ -> Just (x,y-x)
+             [x] -> Just (x,limit)
+      systems = sequence (replicate 3 residueDomain)
+  assertTest "Generalized remainder classes match 46656 independent finite oracles"
+    (all (\eq -> chineseRemainder eq == bruteClass eq) systems)
+  assertTest "Generalized remainder classes preserve order and representative shifts"
+    (all (\eq -> let { want = chineseRemainder eq
+                     ; shifted = zipWith (\i (r,m) -> (r-i*m,m)) [1..] eq }
+                 in all ((==want) . chineseRemainder) (permutations eq)
+                    && chineseRemainder shifted == want) systems)
+  assertTest "Shared-factor conflict, neutral equation and minimal period"
+    (chineseRemainder [(1,4),(3,6)] == Just (9,12) &&
+     chineseRemainder [(0,4),(1,6)] == Nothing &&
+     chineseRemainder [(-3,4),(7,1)] == Just (1,4) &&
+     chineseRemainder [] == Just (0,1) &&
+     chineseRemainder [(0,0)] == Nothing)
 
   let r1 = rat 3 7
       r2 = rat 4 9
