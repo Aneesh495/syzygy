@@ -72,7 +72,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly)
+import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -602,6 +602,32 @@ main = do
   assertTest "Torus T^2 Euler characteristic chi = 0" (sheafEulerCharacteristic shT2 == 0)
 
   assertTest "Sheaf Hodge Theorem ker(L_0) =~ H^0(X; F)" (verifyHodgeTheorem sh1 0)
+
+  let seqs = concat [sequence (replicate n [1..4]) | n <- [1..5]]
+      finite = [xs | xs <- seqs, length xs <= 4]
+      profile xs = uCoefficientShape (uPoly xs)
+      isUni xs = maybe False shapeUnimodal (profile xs)
+      isLC xs = maybe False shapeLogConcave (profile xs)
+      uniOracle xs = or [and (zipWith (<=) xs (take i (drop 1 xs))) &&
+                         and (zipWith (>=) (drop i xs) (drop (i+1) xs)) | i <- [0..length xs-1]]
+      positives = filter isLC finite
+      unis = filter isUni finite
+      direct a b = [sum [x*y | (i,x) <- zip [0..] a, (j,y) <- zip [0..] b, i+j == k]
+                     | k <- [0..length a+length b-2]]
+      products = [unUPoly (uMul (uPoly a) (uPoly b)) | a <- unis, b <- unis]
+  assertTest "Coefficient shapes: 1364 independent peak controls and 40000 convolution pairs"
+    (all (\xs -> isUni xs == uniOracle xs) seqs &&
+     length (filter isUni seqs) == 496 && length (filter isLC seqs) == 198 &&
+     length unis == 200 && length positives == 120 &&
+     and [unUPoly (uMul (uPoly a) (uPoly b)) == direct a b | a <- unis, b <- unis] &&
+     length (filter (not . isUni) products) == 396 &&
+     length (filter (not . isLC) products) == 10514 &&
+     and [isLC (direct a b) | a <- positives, b <- positives])
+  assertTest "Coefficient witnesses preserve original powers and distinguish gaps from minors"
+    (profile [1,2,6,5,6] == Just (CoefficientShape False False [] [(1,-2),(3,-11)]) &&
+     profile [0,1,0,0,1,0] == Just (CoefficientShape False False [2,3] []) &&
+     profile [0,2,4,2,0] == Just (CoefficientShape True True [] []) &&
+     profile [0,0] == Nothing && profile [1,-1,1] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
