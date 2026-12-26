@@ -27,6 +27,7 @@ module Syzygy.Core.Rational
   , pairDifferenceVariance
   , fixedCardinalityJointCounts
   , boundedMomentClasses
+  , momentMonicPrefix
   ) where
 
 import GHC.Generics (Generic)
@@ -285,3 +286,20 @@ boundedMomentClasses n order
     signature counts =
       [sum [toInteger c * x^k | (c,x) <- zip counts [-3..3]]
        | k <- [1..order]]
+
+
+-- | Recover the leading coefficients of a monic polynomial from the supplied
+-- exact power sums using Newton identities. With n sums for n integer roots
+-- this determines every coefficient. A shorter prefix is not a root certificate.
+-- Non-integral coefficients disprove an integer monic root multiset.
+momentMonicPrefix :: [Integer] -> Maybe [Integer]
+momentMonicPrefix sums
+  | length sums > 16 = Nothing
+  | otherwise = go 1 [1]
+  where
+    go k coefficients
+      | k > length sums = Just coefficients
+      | otherwise =
+          let numeratorK = negate (sum [coefficients !! (k-i) * sums !! (i-1) | i <- [1..k]])
+              (q,r) = numeratorK `quotRem` toInteger k
+          in if r /= 0 then Nothing else go (k+1) (coefficients ++ [q])
