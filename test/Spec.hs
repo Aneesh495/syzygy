@@ -38,7 +38,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
   pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
-import Syzygy.Core.Dual (diff)
+import Syzygy.Core.Dual (Dual(..), diff, tangent)
 import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial, DivisibilityProfile(..), divisibilityProfile)
 import Syzygy.Monomial.Sparse
   ( sparseVar
@@ -364,6 +364,16 @@ main = do
          | rows <- sequence (replicate 3 [(a,b) | a <- [0..4], b <- [a..4]])])
   let dRes = diff (\t -> t * t + 2 * t) (3.0 :: Double)
   assertTest "Dual numbers automatic differentiation f'(3) = 2(3)+2 = 8" (dRes == 8.0)
+  let scaledReciprocal p t expected =
+        let actual = tangent (recip (Dual p t :: Dual Double))
+        in abs (actual / expected - 1) < 1e-14
+  assertTest "Dual reciprocal derivative survives squared-primal overflow and underflow"
+    (and [ scaledReciprocal 1e200 1e308 (-1e-92)
+         , scaledReciprocal 1e-200 1e-308 (-1e92)
+         , scaledReciprocal (-1e200) 1e308 (-1e-92)
+         , scaledReciprocal (-1e-200) (-1e-308) 1e92 ])
+  assertTest "Dual rational reciprocal remains exact"
+    (tangent (recip (Dual (rat 3 1) (rat 7 1))) == rat (-7) 9)
 
   assertTest "Exact Bernstein basis and cancellation-aware unit enclosure"
     (uToBernstein (uPoly [0,1,-1]) == [0,rat 1 2,0] &&

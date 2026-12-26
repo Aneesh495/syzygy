@@ -111,7 +111,9 @@ instance Fractional a => Fractional (Dual a) where
   (Dual p1 t1) / (Dual p2 t2) =
     Dual (p1 / p2) ((t1 * p2 - p1 * t2) / (p2 * p2))
   recip (Dual p t) =
-    Dual (recip p) (-t / (p * p))
+    -- Divide in two stages so squaring the primal does not overflow or
+    -- underflow before a representable derivative can be computed.
+    Dual (recip p) ((-t / p) / p)
 
 instance Floating a => Floating (Dual a) where
   pi = Dual pi 0
