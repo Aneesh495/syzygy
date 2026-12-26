@@ -54,6 +54,7 @@ library
     hs-source-dirs:     src
     exposed-modules:
         Syzygy.Core.BigInt
+        Syzygy.Core.Partition
         Syzygy.Core.Rational
         Syzygy.Core.FiniteField
         Syzygy.Core.GaloisField

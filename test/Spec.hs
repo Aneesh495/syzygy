@@ -26,6 +26,7 @@ module Main (main) where
 import System.Exit (exitFailure, exitSuccess)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -120,6 +121,24 @@ main = do
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
 
+  -- Independent literal enumeration of the two finite partition families.
+  let oddParts 0 _ = [[]]
+      oddParts n lo = [k:xs | k <- [lo..n], odd k, xs <- oddParts (n-k) k]
+      distinctParts 0 _ = [[]]
+      distinctParts n lo = [k:xs | k <- [lo..n], xs <- distinctParts (n-k) (k+1)]
+      oddSamples = concat [oddParts n 1 | n <- [0..35]]
+      distinctSamples = concat [distinctParts n 1 | n <- [0..35]]
+  assertTest "Binary partition bijection matches 4310 independently enumerated partitions"
+    (length oddSamples == 4310 && length distinctSamples == 4310 &&
+     sort (map oddToDistinct oddSamples) == sort (map Just distinctSamples) &&
+     all (\xs -> (oddToDistinct xs >>= distinctToOdd) == Just xs) oddSamples)
+  assertTest "Binary partition witnesses preserve weight and reduce length in 4006 cases"
+    (all (\xs -> maybe False (\ys -> sum xs == sum ys && length ys <= length xs) (oddToDistinct xs)) oddSamples &&
+     length [xs | xs <- oddSamples, Just ys <- [oddToDistinct xs], length ys < length xs] == 4006 &&
+     oddToDistinct (replicate 34 1) == Just [2,32] &&
+     oddToDistinct [2] == Nothing && distinctToOdd [1,1] == Nothing &&
+     distinctToOdd [4096] == Just (replicate 4096 1) &&
+     oddToDistinct [4097] == Nothing)
   -- Independent nondecreasing sample enumeration, not histogram compositions.
   let sortedSamples 0 _ = [[]]
       sortedSamples n lo = [x:xs | x <- [lo..3], xs <- sortedSamples (n-1) x]
