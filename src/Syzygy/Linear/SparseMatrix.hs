@@ -82,9 +82,11 @@ smatFromCOO :: (Eq a, Num a) => COO a -> SparseMat a
 smatFromCOO (COO r c entries) =
   let grouped = foldl insertEntry Map.empty entries
       insertEntry acc (row, col, val)
-        | val == 0  = acc
+        | row < 0 || row >= r = acc
         | otherwise = Map.insertWith (++) row [(col, val)] acc
-      svecMap = Map.map (svecFromList c) grouped
+      -- Restore input order: the last assignment (including zero) wins.
+      svecMap = Map.filter (not . Map.null . svEntries)
+                (Map.map (svecFromList c . reverse) grouped)
   in SparseMat r c svecMap
 
 -- | Converts SparseMat to COO triples.
@@ -178,7 +180,8 @@ smatAdd (SparseMat r1 c1 m1) (SparseMat r2 c2 m2)
 smatScale :: (Eq a, Num a) => a -> SparseMat a -> SparseMat a
 smatScale 0 (SparseMat r c _) = smatZero r c
 smatScale factor (SparseMat r c rowMap) =
-  let scaledMap = Map.map (svecScale factor) rowMap
+  let scaledMap = Map.filter (not . Map.null . svEntries)
+                  (Map.map (svecScale factor) rowMap)
   in SparseMat r c scaledMap
 
 -- | Matrix-vector product: A * v.
