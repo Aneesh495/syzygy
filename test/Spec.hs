@@ -62,6 +62,7 @@ import Syzygy.Polynomial.Arithmetic
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (Matrix(..))
+import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
 import Syzygy.Grobner.Buchberger (buchberger)
@@ -241,6 +242,16 @@ main = do
               expected = [oracle i | i <- [0..2]]
           in svecToDense (svecFromList 3 entries) == Vector 3 expected
          | entries <- sequence (replicate 3 [(i,v) | i <- [-1..3], v <- [-1,0,1::Integer]])])
+  assertTest "Sparse matrix COO uses last assignment and removes empty rows"
+    (and [let actual = smatFromCOO (COO 2 2 entries)
+              direct i j = foldl (\old (r,c,v) -> if i == r && j == c then v else old) 0 entries
+              expected = [(i,j,direct i j) | i <- [0..1], j <- [0..1], direct i j /= 0]
+          in smatToCOO actual == COO 2 2 expected &&
+             and [smatGet actual i j == direct i j | i <- [0..1], j <- [0..1]]
+         | entries <- sequence (replicate 3 [(i,j,v) | i <- [-1..2], j <- [0..1], v <- [0,1,2::Integer]])])
+  assertTest "Sparse matrix finite ring scaling removes fully zero rows"
+    (smatScale (2::Word8) (smatFromCOO (COO 2 2 [(0,0,128),(1,1,128)])) == smatZero 2 2 &&
+     smatToCOO (smatScale (2::Word8) (smatFromCOO (COO 2 2 [(0,0,128),(1,1,3)]))) == COO 2 2 [(1,1,6)])
   assertTest "Sparse scaling removes zero products in a finite modular ring"
     (and [let expected = [(i,c*v) | (i,v) <- [(0,a),(1,b)], c*v /= 0]
               scaled = svecScale c (svecFromList 2 [(0,a),(1,b)])
