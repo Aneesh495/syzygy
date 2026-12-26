@@ -30,7 +30,7 @@ import Syzygy.Core.BigInt
   , isPrime
   , binomial
   )
-import Syzygy.Core.Rational (rat, toDecimalString)
+import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (interval)
 import Syzygy.Core.Dual (diff)
@@ -131,6 +131,22 @@ main = do
   assertTest "Decimal rendering with no requested fractional digits"
     (toDecimalString 0 (rat (-7) 3) == "-2" &&
      toDecimalString 0 (rat 7 3) == "2")
+
+  assertTest "Bounded rational chooses a closer intermediate convergent"
+    (approximate 5 (rat 3 7) == rat 2 5 &&
+     approximate 5 (rat (-3) 7) == rat (-2) 5)
+  assertTest "Bounded rational matches independent finite denominator oracle"
+    (and [let target = rat n d
+              result = approximate bound target
+              candidates = [rat p q | q <- [1..bound],
+                            p <- [floor (target * fromInteger q),
+                                  ceiling (target * fromInteger q)]]
+          in denominator result <= bound &&
+             all (\candidate -> abs (result - target) <= abs (candidate - target)) candidates
+         | n <- [-15..15], d <- [1..13], bound <- [1..12]])
+  assertTest "Bounded rational exact input and half tie"
+    (approximate 7 (rat 3 7) == rat 3 7 &&
+     approximate 1 (rat 1 2) == rat 0 1)
 
   let ff1 = ff 9 17
       ff2 = ff 11 17
@@ -276,8 +292,8 @@ main = do
   assertTest "Sheaf Hodge Theorem ker(L_0) =~ H^0(X; F)" (verifyHodgeTheorem sh1 0)
 
   putStrLn "\n========================================================================"
-  putStrLn "SUCCESS: 35/35 Test Assertions Verified Across All Mathematical Modules."
-  putStrLn "Zero mathematical bugs or algebraic regressions detected."
+  putStrLn "SUCCESS: All discovered mathematical assertions passed."
+  putStrLn "All executed assertions passed; this is not a completeness guarantee."
   putStrLn "========================================================================"
   exitSuccess
   where
