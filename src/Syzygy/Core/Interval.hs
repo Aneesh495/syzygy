@@ -143,11 +143,9 @@ instance Num Interval where
     | hi <= 0   = Interval (-hi) (-lo)
     | otherwise = Interval 0 (max (-lo) hi)
 
-  signum (Interval lo hi)
-    | lo > 0    = Interval 1 1
-    | hi < 0    = Interval (-1) (-1)
-    | lo == 0 && hi == 0 = Interval 0 0
-    | otherwise = Interval (-1) 1
+  -- signum is monotone on exact rationals. Its tight closed hull is
+  -- the signs of the two endpoints, including either one-sided zero.
+  signum (Interval lo hi) = Interval (signum lo) (signum hi)
 
   fromInteger n =
     let r = rat n 1
