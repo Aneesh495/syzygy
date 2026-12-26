@@ -26,6 +26,7 @@ module Syzygy.Core.Rational
   , pairCenteredCovariance
   , pairDifferenceVariance
   , fixedCardinalityJointCounts
+  , boundedMomentClasses
   ) where
 
 import GHC.Generics (Generic)
@@ -267,3 +268,20 @@ fixedCardinalityJointCounts n k a b c
     onlyA = a-c
     onlyB = b-c
     outside = n-a-b+c
+
+
+-- | Count distinct sorted multisets in each exact power-sum class over
+-- {-3,...,3}. This finite study counts histograms, not labeled sequences;
+-- no claim about identifiability outside the specified bounded domain.
+boundedMomentClasses :: Int -> Int -> Maybe [([Integer], Integer)]
+boundedMomentClasses n order
+  | n < 0 || n > 7 || order < 1 || order > 4 = Nothing
+  | otherwise = Just (M.toAscList (M.fromListWith (+)
+      [(signature counts, 1) | counts <- compositions n 7]))
+  where
+    compositions total 1 = [[total]]
+    compositions total k =
+      [x : rest | x <- [0..total], rest <- compositions (total-x) (k-1)]
+    signature counts =
+      [sum [toInteger c * x^k | (c,x) <- zip counts [-3..3]]
+       | k <- [1..order]]
