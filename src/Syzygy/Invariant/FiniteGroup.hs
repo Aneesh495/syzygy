@@ -11,6 +11,8 @@ module Syzygy.Invariant.FiniteGroup
   , groupOrder
   , groupDimension
   , isMatrixInvertible
+  , CircleColorOrbits(..)
+  , circleColorOrbits
   ) where
 
 import GHC.Generics (Generic)
@@ -95,3 +97,36 @@ kleinFourGroup =
       g2 = Matrix 2 2 [[-1, 0], [0, 1]]
       g3 = Matrix 2 2 [[-1, 0], [0, -1]]
   in FiniteGroup 2 [g0, g1, g2, g3] "V_4"
+
+-- | Exact finite coloring count on a cyclic boundary, optionally identifying
+-- reflected words. This is a permutation action, not the matrix fallback
+-- used by cyclicGroup for unsupported rational planar rotations.
+data CircleColorOrbits = CircleColorOrbits
+  { colorActionSize :: !Int
+  , colorFixedCounts :: ![Integer]
+  , colorOrbitCount :: !Integer
+  } deriving (Eq, Show)
+
+-- | Burnside witness: unique effective permutations and their fixed coloring
+-- counts. The order is reduced automatically for one and two boundary slots.
+circleColorOrbits :: Int -> Integer -> Bool -> Maybe CircleColorOrbits
+circleColorOrbits n q reflected
+  | n < 1 || n > 64 || q < 1 = Nothing
+  | otherwise =
+      let rotations = [[(i+r) `mod` n | i <- [0..n-1]] | r <- [0..n-1]]
+          reflections = [[(r-i) `mod` n | i <- [0..n-1]] | r <- [0..n-1]]
+          ps = List.nub (rotations ++ if reflected then reflections else [])
+          fixed = map (\p -> q ^ cycleCount p) ps
+          g = length ps
+          (total, remnant) = sum fixed `divMod` toInteger g
+      in if remnant == 0 then Just (CircleColorOrbits g fixed total) else Nothing
+  where
+    cycleCount p = go [] [0..n-1] (0 :: Int)
+      where
+        go _ [] k = k
+        go seen (i:is) k
+          | i `elem` seen = go seen is k
+          | otherwise = go (walk seen i) is (k+1)
+        walk seen i
+          | i `elem` seen = seen
+          | otherwise = walk (i:seen) (p !! i)
