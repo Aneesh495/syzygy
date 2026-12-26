@@ -25,12 +25,14 @@ module Syzygy.Core.Rational
   , pairMeanSquaredDifference
   , pairCenteredCovariance
   , pairDifferenceVariance
+  , fixedCardinalityJointCounts
   ) where
 
 import GHC.Generics (Generic)
 import Data.List (foldl')
 import qualified Data.Ratio as R
-import Syzygy.Core.BigInt (extendedGCD)
+import Syzygy.Core.BigInt (extendedGCD, binomial)
+import qualified Data.Map.Strict as M
 
 -- | Exact arbitrary precision rational number representing numerator / denominator
 -- where denominator > 0 and gcd(numerator, denominator) == 1.
@@ -243,3 +245,25 @@ pairDifferenceVariance :: PairMoments -> Maybe Rat
 pairDifferenceVariance (PairMoments 0 _ _ _ _ _) = Nothing
 pairDifferenceVariance (PairMoments n x y xx xy yy) =
   let k = fromInteger n in Just ((xx - 2*xy + yy)/k - ((x-y)/k)^2)
+
+-- | Exact joint coefficient table for two labelled subsets in a uniformly
+-- chosen binary vector of length n with exactly k ones. Partition the labels
+-- into shared, A-only, B-only, and outside; each occupancy tuple has the
+-- product of four binomial multiplicities. Bounded synthetic algebra only.
+fixedCardinalityJointCounts :: Integer -> Integer -> Integer -> Integer -> Integer
+                            -> Maybe [((Integer,Integer),Integer)]
+fixedCardinalityJointCounts n k a b c
+  | n < 0 || n > 64 || k < 0 || k > n || a < 0 || a > n
+      || b < 0 || b > n || c < max 0 (a+b-n) || c > min a b = Nothing
+  | otherwise = Just . M.toAscList . M.fromListWith (+) $
+      [ ((shared+x,shared+y),binomial c shared * binomial onlyA x *
+            binomial onlyB y * binomial outside z)
+      | shared <- [0..min c k]
+      , x <- [0..min onlyA (k-shared)]
+      , y <- [0..min onlyB (k-shared-x)]
+      , let z = k-shared-x-y
+      , z <= outside ]
+  where
+    onlyA = a-c
+    onlyB = b-c
+    outside = n-a-b+c
