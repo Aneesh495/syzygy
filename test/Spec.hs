@@ -35,7 +35,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (diff)
@@ -119,6 +119,26 @@ main = do
   putStrLn "========================================================================"
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
+
+  -- Independent labelled subsets, not the four-region coefficient formula.
+  let jointOracle n k a b =
+        let assignments = filter ((==k) . length) (subsequences [1..n])
+            pair x = (toInteger (length (filter (`elem` a) x)),
+                      toInteger (length (filter (`elem` b) x)))
+            values = map pair assignments
+        in [(v,toInteger (length (filter (==v) values))) | v <- sort (nub values)]
+      jointCases = [(n,k,a,b) | n <- [0..5], k <- [0..n],
+                               a <- subsequences [1..n], b <- subsequences [1..n]]
+      checkJoint (n,k,a,b) = fixedCardinalityJointCounts (toInteger n) (toInteger k)
+         (toInteger (length a)) (toInteger (length b))
+         (toInteger (length (filter (`elem` b) a))) == Just (jointOracle n k a b)
+  assertTest "Exact fixed-cardinality joint coefficients match every small labelled subset oracle"
+    (all checkJoint jointCases)
+  assertTest "Large fixed-cardinality exact table conserves mass and rejects invalid intersections"
+    (case fixedCardinalityJointCounts 64 32 40 40 24 of
+       Just counts -> sum (map snd counts) == binomial 64 32 &&
+         fixedCardinalityJointCounts 4 2 3 3 1 == Nothing
+       Nothing -> False)
 
   -- Direct finite divisibility oracle: independent of matching and ranking.
   let monomials = [[a,b] | a <- [0..2], b <- [0..2]]
