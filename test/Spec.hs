@@ -24,6 +24,7 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.Exit (exitFailure, exitSuccess)
+import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Syzygy.Core.Partition (oddToDistinct, distinctToOdd)
@@ -62,7 +63,7 @@ import Syzygy.Polynomial.Arithmetic
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix)
+import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
@@ -696,6 +697,25 @@ main = do
      finiteMajorizationProfile [rat 1 2,rat 3 2] [1,1] == Just [rat 1 2,0] &&
      finiteMajorizationProfile [1] [2] == Nothing &&
      finiteMajorizationProfile [] [] == Nothing)
+
+  let matrixForIndexCheck = Matrix 2 2 [[1,2],[3,4]] :: Matrix Integer
+      invalidIndexOperations =
+        [ minorMatrix (-1) 0 matrixForIndexCheck, minorMatrix 0 2 matrixForIndexCheck
+        , minorMatrix 0 0 (matZero 0 2), swapRows 2 2 matrixForIndexCheck
+        , swapRows (-1) (-1) matrixForIndexCheck, scaleRow 2 3 matrixForIndexCheck
+        , scaleRow (-1) 3 matrixForIndexCheck, addRowMultiple 2 0 1 matrixForIndexCheck
+        , addRowMultiple 0 (-1) 1 matrixForIndexCheck
+        ]
+      rejectsIndex mat = do
+        result <- try (evaluate (mNumRows mat + mNumCols mat + fromInteger (sum (concat (mData mat))))) :: IO (Either ErrorCall Int)
+        pure (case result of Left _ -> True; Right _ -> False)
+  indexRejections <- mapM rejectsIndex invalidIndexOperations
+  assertTest "Every invalid elementary matrix index is rejected before returning a misleading result"
+    (and indexRejections &&
+     minorMatrix 0 1 matrixForIndexCheck == Matrix 1 1 [[3]] &&
+     swapRows 1 1 matrixForIndexCheck == matrixForIndexCheck &&
+     scaleRow 0 2 matrixForIndexCheck == Matrix 2 2 [[2,4],[3,4]] &&
+     addRowMultiple 0 1 2 matrixForIndexCheck == Matrix 2 2 [[7,10],[3,4]])
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
