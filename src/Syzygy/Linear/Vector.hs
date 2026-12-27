@@ -50,6 +50,7 @@ vecDim (Vector d _) = d
 -- | 0-indexed element lookup in dense vector.
 vecIndex :: Vector a -> Int -> a
 vecIndex (Vector d xs) i
+  | length xs /= d = error "vecIndex: inconsistent dimension"
   | i < 0 || i >= d = error "vecIndex: index out of bounds"
   | otherwise       = xs !! i
 
@@ -73,7 +74,9 @@ vecSub (Vector d1 xs) (Vector d2 ys)
 
 -- | Scalar multiplication: c * v.
 vecScale :: Num a => a -> Vector a -> Vector a
-vecScale c (Vector d xs) = Vector d (map (c *) xs)
+vecScale c (Vector d xs)
+  | length xs /= d = error "vecScale: inconsistent dimension"
+  | otherwise = Vector d (map (c *) xs)
 
 -- | Dot product: u . v.
 vecDot :: Num a => Vector a -> Vector a -> a
@@ -143,8 +146,9 @@ svecToDense sv@(SparseVector d _) =
 
 -- | Converts a dense vector to a sparse vector.
 denseToSparse :: (Eq a, Num a) => Vector a -> SparseVector a
-denseToSparse (Vector d xs) =
-  svecFromList d (zip [0 .. d - 1] xs)
+denseToSparse (Vector d xs)
+  | length xs /= d = error "denseToSparse: inconsistent dimension"
+  | otherwise = svecFromList d (zip [0 .. d - 1] xs)
 
 instance Show a => Show (Vector a) where
   show (Vector _ xs) = "[" ++ unwords (map show xs) ++ "]"

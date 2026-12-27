@@ -66,7 +66,7 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (vecFromList, Vector(..), vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
+import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
@@ -826,6 +826,19 @@ main = do
      multisetInversionPolynomial [] == Just [1] &&
      multisetInversionPolynomial [-1] == Nothing &&
      multisetInversionPolynomial [25] == Nothing)
+
+
+  let malformedDense = [Vector 2 [7], Vector 1 [7,8], Vector (-1) []] :: [Vector Integer]
+  badIndexes <- mapM (\v -> try (evaluate (vecIndex v 0)) :: IO (Either ErrorCall Integer)) malformedDense
+  badScales <- mapM (\v -> try (evaluate (vecScale 2 v)) :: IO (Either ErrorCall (Vector Integer))) malformedDense
+  badConversions <- mapM (\v -> try (evaluate (svecToList (denseToSparse v))) :: IO (Either ErrorCall [(Int,Integer)])) malformedDense
+  assertTest "Dense vector indexing scaling and conversion reject inconsistent shapes"
+    (all isRejected badIndexes && all isRejected badScales && all isRejected badConversions &&
+     and [vecIndex (vecFromList [a,b]) 0 == a &&
+          vecScale 2 (vecFromList [a,b]) == vecFromList [2*a,2*b] &&
+          svecToDense (denseToSparse (vecFromList [a,b])) == vecFromList [a,b] |
+          a <- [-5..5], b <- [-5..5]] &&
+     svecToList (denseToSparse (vecFromList [] :: Vector Integer)) == [])
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
