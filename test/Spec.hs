@@ -36,7 +36,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent)
@@ -675,6 +675,27 @@ main = do
   assertTest "Submatrix retains exact shape across every valid bounded empty slice"
     (and sliceChecks &&
      subMatrix 1 0 0 2 (Matrix 1 3 [[4,5,6]] :: Matrix Int) == Matrix 0 3 [])
+
+  let sortedVectors 0 _ = [[]]
+      sortedVectors n lo = [x:xs | x <- [lo..6], xs <- sortedVectors (n-1) x]
+      samples = concat [sortedVectors n 0 | n <- [1..5]]
+      groups = [(a,b) | a <- samples, b <- samples, length a == length b, sum a == sum b]
+      topK xs k = maximum [sum ys | ys <- subsequences xs, length ys == k]
+      checkMajor (a,b) =
+        let expected = [topK a k - topK b k | k <- [1..length a]]
+            profile = finiteMajorizationProfile (map fromInteger a) (map fromInteger b)
+            comparable = all (>=0) expected || all (<=0) expected
+        in (profile == Just (map fromInteger expected), comparable)
+      majorChecks = map checkMajor groups
+  assertTest "Majorization prefix profile: 13933 exact subset-max controls"
+    (length groups == 13933 && all fst majorChecks &&
+     length (filter (not . snd) majorChecks) == 1990)
+  assertTest "Equal square sum need not establish majorization"
+    (finiteMajorizationProfile [0,3,3] [1,1,4] == Just [-1,1,0] &&
+     finiteMajorizationProfile [1,1,5] [0,3,4] == Just [1,-1,0] &&
+     finiteMajorizationProfile [rat 1 2,rat 3 2] [1,1] == Just [rat 1 2,0] &&
+     finiteMajorizationProfile [1] [2] == Nothing &&
+     finiteMajorizationProfile [] [] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

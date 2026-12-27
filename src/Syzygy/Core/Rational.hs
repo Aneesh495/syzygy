@@ -28,10 +28,11 @@ module Syzygy.Core.Rational
   , fixedCardinalityJointCounts
   , boundedMomentClasses
   , momentMonicPrefix
+  , finiteMajorizationProfile
   ) where
 
 import GHC.Generics (Generic)
-import Data.List (foldl')
+import Data.List (foldl', sort)
 import qualified Data.Ratio as R
 import Syzygy.Core.BigInt (extendedGCD, binomial)
 import qualified Data.Map.Strict as M
@@ -303,3 +304,14 @@ momentMonicPrefix sums
           let numeratorK = negate (sum [coefficients !! (k-i) * sums !! (i-1) | i <- [1..k]])
               (q,r) = numeratorK `quotRem` toInteger k
           in if r /= 0 then Nothing else go (k+1) (coefficients ++ [q])
+
+
+-- | Differences of descending top-k sums for equal-size, equal-mass
+-- abstract rational vectors. All nonnegative means the first majorizes
+-- the second; mixed signs are an explicit incomparability witness.
+-- Nothing represents a mismatch in domain, not a comparison result.
+finiteMajorizationProfile :: [Rat] -> [Rat] -> Maybe [Rat]
+finiteMajorizationProfile a b
+  | null a || length a /= length b || length a > 32 || sum a /= sum b = Nothing
+  | otherwise = Just (zipWith (-) (scanl1 (+) (reverse (sort a)))
+                                    (scanl1 (+) (reverse (sort b))))
