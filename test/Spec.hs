@@ -770,6 +770,16 @@ main = do
      prefixCeilingCount 2 1 2 == Nothing &&
      prefixCeilingCount 16 0 maxBound == Just 12870)
 
+  let mv = matFromRows [[1,2],[3,4]] :: Matrix Integer
+      invalidMV = [matVecMul mv (Vector 1 [1,2]), matVecMul (Matrix 2 2 [[1,2]]) (vecFromList [1,2]),
+                   matVecMul (Matrix 2 2 [[1],[3,4]]) (vecFromList [1,2])]
+  invalidProducts <- mapM (\v -> try (evaluate v) :: IO (Either ErrorCall (Vector Integer))) invalidMV
+  assertTest "Matrix-vector multiplication rejects inconsistent declared row and vector dimensions"
+    (all isRejected invalidProducts &&
+     matVecMul mv (vecFromList [1,2]) == vecFromList [5,11] &&
+     matVecMul (matZero 0 2) (vecFromList [1,2]) == vecFromList [] &&
+     matVecMul (matZero 2 0) (vecFromList []) == vecFromList [0,0])
+
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
   putStrLn "All executed assertions passed; this is not a completeness guarantee."
