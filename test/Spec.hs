@@ -34,6 +34,7 @@ import Syzygy.Core.BigInt
   , modPow
   , isPrime
   , binomial
+  , integerSqrt
   , twoPeriodAssignmentCounts
   , prefixCeilingCount
   , chineseRemainder
@@ -795,6 +796,12 @@ main = do
      subsetMobius 2 [1,2] == Nothing &&
      subsetZeta 11 [] == Nothing &&
      subsetZeta 3 [0,1,2,3,4,5,6,7] == Just [0,1,2,6,4,10,12,28])
+
+  let sqrtCases = [0..4096] ++ concat [[k*k-1,k*k,k*k+1] | k <- [2^30,2^100,2^257]]
+      goodRoot n = let root = integerSqrt n in root*root <= n && (root+1)*(root+1) > n
+  assertTest "Exact integer square root starts from a positive upper bound"
+    (all goodRoot sqrtCases && integerSqrt 4 == 2 && integerSqrt 15 == 3 &&
+     integerSqrt 16 == 4 && integerSqrt (2^512) == 2^256)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
