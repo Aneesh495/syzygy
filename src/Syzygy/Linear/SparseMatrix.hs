@@ -126,14 +126,20 @@ smatToCSR sm@(SparseMat r c _) =
 
 -- | Converts CSR to SparseMat format.
 smatFromCSR :: (Eq a, Num a) => CSR a -> SparseMat a
-smatFromCSR (CSR _ c vals colInd rowPtr) =
-  let rowSlices = zipWith (\start end -> (start, end)) rowPtr (drop 1 rowPtr)
-      buildRow (start, end) =
-        let rowVals = take (end - start) (drop start vals)
-            rowCols = take (end - start) (drop start colInd)
-        in svecFromList c (zip rowCols rowVals)
-      rows = map buildRow rowSlices
-  in smatFromRows c rows
+smatFromCSR (CSR r c vals colInd rowPtr)
+  | r < 0 || c < 0 || null rowPtr || length rowPtr - 1 /= r
+    || head rowPtr /= 0 || last rowPtr /= length vals
+    || length vals /= length colInd
+    || any (\(a,b) -> a > b) (zip rowPtr (drop 1 rowPtr))
+    || any (\j -> j < 0 || j >= c) colInd = error "smatFromCSR: inconsistent CSR shape"
+  | otherwise =
+      let rowSlices = zipWith (\start end -> (start, end)) rowPtr (drop 1 rowPtr)
+          buildRow (start, end) =
+            let rowVals = take (end - start) (drop start vals)
+                rowCols = take (end - start) (drop start colInd)
+            in svecFromList c (zip rowCols rowVals)
+          rows = map buildRow rowSlices
+      in smatFromRows c rows
 
 -- | 0-indexed element lookup at (row i, col j).
 smatGet :: Num a => SparseMat a -> Int -> Int -> a

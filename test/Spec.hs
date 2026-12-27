@@ -68,7 +68,7 @@ import Syzygy.Polynomial.Arithmetic
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
-import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
+import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
@@ -760,6 +760,22 @@ main = do
      matAdd (matZero 0 3) (matZero 0 3) == (matZero 0 3 :: Matrix Integer) &&
      matMul (matZero 2 0) (matZero 0 3) == (matZero 2 3 :: Matrix Integer) &&
      matIdentity 0 == (matZero 0 0 :: Matrix Integer))
+
+
+  let validCsr = CSR 3 4 [2,3,5] [0,3,1] [0,2,2,3] :: CSR Integer
+      malformedCsr = [CSR 2 4 [2] [0] [0,1], CSR 1 4 [2] [0] [1,1],
+                      CSR 1 4 [2] [0] [0,0], CSR 2 4 [2] [0] [0,2,1],
+                      CSR 1 4 [2] [] [0,1], CSR 1 4 [2] [4] [0,1],
+                      CSR (-1) 4 [] [] [0], CSR 0 (-1) [] [] [0]]
+      inspectCsr csr = let mat = smatFromCSR csr in smatRows mat + smatCols mat
+  invalidCsr <- mapM (\csr -> try (evaluate (inspectCsr csr)) :: IO (Either ErrorCall Int)) malformedCsr
+  assertTest "Sparse CSR conversion preserves declared shape and rejects inconsistent pointers"
+    (all (\r -> case r of Left _ -> True; Right _ -> False) invalidCsr &&
+     smatToCSR (smatFromCSR validCsr) == validCsr &&
+     smatToCSR (smatFromCSR (CSR 0 4 [] [] [0] :: CSR Integer)) == CSR 0 4 [] [] [0] &&
+     smatToCSR (smatFromCSR (CSR 3 0 [] [] [0,0,0,0] :: CSR Integer)) == CSR 3 0 [] [] [0,0,0,0] &&
+     smatGet (smatFromCSR validCsr) 2 1 == 5 &&
+     smatGet (smatFromCSR validCsr) 1 1 == 0)
 
   let directionSum xs vs = directionalDeriv sum xs vs :: Integer
       mismatches = [([1,2],[3]), ([1],[2,3]), ([],[1]), ([1],[])]
