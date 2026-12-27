@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -906,6 +906,41 @@ main = do
      multisetDescentPolynomial [] == Just [1] &&
      multisetDescentPolynomial [-1] == Nothing &&
      multisetDescentPolynomial [65,64] == Nothing)
+
+
+  let jointCases = [[a,b,c,d] | a <- [0..8], b <- [0..8-a],
+                    c <- [0..8-a-b], d <- [0..8-a-b-c]]
+      jointOK cs =
+        let words' = literalWords cs
+            stats = [(adjacentDesc w,strictInv w) | w <- words']
+            mass = toInteger (length stats)
+            pairs = sum [a*b | (k,a) <- zip [0..] cs, b <- drop (k+1) cs]
+            n = sum cs
+            expected = [[toInteger (length (filter (==(d,i)) stats)) | i <- [0..pairs]]
+                        | d <- [0..n-maximum (0:cs)]]
+            sd = sum [toInteger d | (d,_) <- stats]
+            si = sum [toInteger i | (_,i) <- stats]
+            sdi = sum [toInteger (d*i) | (d,i) <- stats]
+            covarianceOK = if n == 0 then sdi == 0
+                           else 2 * toInteger n * (mass*sdi-sd*si) == toInteger pairs * mass*mass
+        in multisetDescentInversionTable cs == Just expected &&
+           multisetDescentPolynomial cs == Just (map sum expected) &&
+           multisetInversionPolynomial cs == Just [sum [row !! i | row <- expected] | i <- [0..pairs]] &&
+           covarianceOK
+  assertTest "Strict joint descent-inversion table: 495 populations, 87381 literal words"
+    (length jointCases == 495 && sum (map (length . literalWords) jointCases) == 87381 &&
+     all jointOK jointCases &&
+     multisetDescentInversionTable [] == Just [[1]] &&
+     multisetDescentInversionTable [1,1] == Just [[1,0],[0,1]] &&
+     multisetDescentInversionTable [-1] == Nothing &&
+     multisetDescentInversionTable [13] == Nothing &&
+     multisetDescentInversionTable (replicate 7 0) == Nothing &&
+     (case multisetDescentInversionTable [3,3,3,3] of
+       Just t -> sum (map sum t) == 369600 &&
+                 multisetDescentPolynomial [3,3,3,3] == Just (map sum t) &&
+                 multisetInversionPolynomial [3,3,3,3] == Just
+                   [sum [row !! i | row <- t] | i <- [0..54]]
+       Nothing -> False))
 
   let malformedDense = [Vector 2 [7], Vector 1 [7,8], Vector (-1) []] :: [Vector Integer]
   badIndexes <- mapM (\v -> try (evaluate (vecIndex v 0)) :: IO (Either ErrorCall Integer)) malformedDense
