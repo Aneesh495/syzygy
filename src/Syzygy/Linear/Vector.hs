@@ -55,18 +55,20 @@ vecIndex (Vector d xs) i
 
 -- | Zero dense vector of dimension d.
 vecZero :: Num a => Int -> Vector a
-vecZero d = Vector d (replicate d 0)
+vecZero d
+  | d < 0 = error "vecZero: negative dimension"
+  | otherwise = Vector d (replicate d 0)
 
 -- | Vector addition: u + v.
 vecAdd :: Num a => Vector a -> Vector a -> Vector a
 vecAdd (Vector d1 xs) (Vector d2 ys)
-  | d1 /= d2  = error "vecAdd: dimensions do not match"
+  | d1 /= d2 || length xs /= d1 || length ys /= d2 = error "vecAdd: dimensions do not match"
   | otherwise = Vector d1 (zipWith (+) xs ys)
 
 -- | Vector subtraction: u - v.
 vecSub :: Num a => Vector a -> Vector a -> Vector a
 vecSub (Vector d1 xs) (Vector d2 ys)
-  | d1 /= d2  = error "vecSub: dimensions do not match"
+  | d1 /= d2 || length xs /= d1 || length ys /= d2 = error "vecSub: dimensions do not match"
   | otherwise = Vector d1 (zipWith (-) xs ys)
 
 -- | Scalar multiplication: c * v.
@@ -76,7 +78,7 @@ vecScale c (Vector d xs) = Vector d (map (c *) xs)
 -- | Dot product: u . v.
 vecDot :: Num a => Vector a -> Vector a -> a
 vecDot (Vector d1 xs) (Vector d2 ys)
-  | d1 /= d2  = error "vecDot: dimensions do not match"
+  | d1 /= d2 || length xs /= d1 || length ys /= d2 = error "vecDot: dimensions do not match"
   | otherwise = sum (zipWith (*) xs ys)
 
 -- | Sparse vector of fixed dimension storing only non-zero entries in a Map.
