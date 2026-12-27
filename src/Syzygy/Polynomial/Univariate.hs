@@ -27,6 +27,7 @@ module Syzygy.Polynomial.Univariate
   , CoefficientShape(..)
   , uCoefficientShape
   , uOpenIntervalVariation
+  , uBoundedSumCoefficient
   ) where
 
 import Syzygy.Core.Rational (Rat, rat)
@@ -352,3 +353,19 @@ uOpenIntervalVariation a b (UnivariatePoly raw)
           changes = length (filter (uncurry (/=)) (zip signs (drop 1 signs)))
       in Just (values,changes)
   where cs = trimU raw
+
+-- | Exact coefficient of product_i (1 + x + ... + x^cap_i), via
+-- stars-and-bars inclusion-exclusion. No enumeration of the assignments.
+-- The subset bound keeps the direct reference calculation finite.
+uBoundedSumCoefficient :: [Int] -> Int -> Maybe Integer
+uBoundedSumCoefficient caps target
+  | length caps > 12 || any (\c -> c < 0 || c > 8) caps = Nothing
+  | target < 0 || target > sum caps = Just 0
+  | null caps = Just 1
+  | otherwise = Just (go caps target 1)
+  where
+    degree = toInteger (length caps - 1)
+    go _ remaining _ | remaining < 0 = 0
+    go [] remaining sign = sign * binomial (toInteger remaining + degree) degree
+    go (c:cs) remaining sign =
+      go cs remaining sign + go cs (remaining-c-1) (negate sign)
