@@ -62,7 +62,7 @@ import Syzygy.Polynomial.Arithmetic
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols)
+import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
@@ -664,6 +664,17 @@ main = do
      uOpenIntervalVariation 0 1 (uPoly [0,-1,1]) == Just ([0,-1],0) &&
      uOpenIntervalVariation 1 1 (uPoly [1]) == Nothing &&
      uOpenIntervalVariation 0 1 (uPoly []) == Nothing)
+
+  let ranges n = [(start,end) | start <- [0..n], end <- [start-1..n-1]]
+      sliceChecks =
+        [ subMatrix a b c d (Matrix m n
+              [[100*i+j | j <- [0..n-1]] | i <- [0..m-1]])
+          == (Matrix (b-a+1) (d-c+1)
+              [[100*i+j | j <- [c..d]] | i <- [a..b]] :: Matrix Int)
+        | m <- [0..4], n <- [0..4], (a,b) <- ranges m, (c,d) <- ranges n ]
+  assertTest "Submatrix retains exact shape across every valid bounded empty slice"
+    (and sliceChecks &&
+     subMatrix 1 0 0 2 (Matrix 1 3 [[4,5,6]] :: Matrix Int) == Matrix 0 3 [])
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

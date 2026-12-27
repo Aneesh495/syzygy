@@ -149,8 +149,11 @@ matTrace mat
 -- | Submatrix formed by rows in [rStart .. rEnd] and cols in [cStart .. cEnd].
 subMatrix :: Int -> Int -> Int -> Int -> Matrix a -> Matrix a
 subMatrix rStart rEnd cStart cEnd mat =
-  let rows = [ [ matGet mat i j | j <- [cStart .. cEnd] ] | i <- [rStart .. rEnd] ]
-  in matFromRows rows
+  let rowIndices = [rStart .. rEnd]
+      colIndices = [cStart .. cEnd]
+      rows = [ [ matGet mat i j | j <- colIndices ] | i <- rowIndices ]
+  -- No rows does not mean no columns: preserve the requested shape.
+  in Matrix (length rowIndices) (length colIndices) rows
 
 -- | Minor matrix formed by deleting row delR and column delC.
 minorMatrix :: Int -> Int -> Matrix a -> Matrix a
