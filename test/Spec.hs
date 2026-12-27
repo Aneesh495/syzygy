@@ -872,8 +872,8 @@ main = do
   assertTest "Fixed-point enumerator agrees with 46234 literal permutations"
     (all (\n -> permutationFixedPointPolynomial n == Just (fixedEnumerators n)) [0..8] &&
      case permutationFixedPointPolynomial 20 of
-       Just xs -> head xs == 895014631192902100 &&
-                  xs !! 4 == 37292276299704530 &&
+       Just xs -> head xs == 895014631192902121 &&
+                  xs !! 4 == 37292276299704525 &&
                   sum xs == 2432902008176640000 &&
                   permutationFixedPointPolynomial (-1) == Nothing &&
                   permutationFixedPointPolynomial 65 == Nothing
