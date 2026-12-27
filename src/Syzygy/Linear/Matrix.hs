@@ -40,6 +40,12 @@ data Matrix a = Matrix
   , mData    :: ![[a]]
   } deriving (Eq, Generic)
 
+-- The public Matrix constructor can carry inconsistent declared dimensions.
+-- Check both axes before list operations that would silently zip-truncate.
+validShape :: Matrix a -> Bool
+validShape (Matrix r c rows) =
+  r >= 0 && c >= 0 && length rows == r && all ((== c) . length) rows
+
 -- | Constructs a matrix from a list of rows.
 matFromRows :: [[a]] -> Matrix a
 matFromRows [] = Matrix 0 0 []
@@ -56,12 +62,15 @@ matFromCols cols = matTranspose (matFromRows cols)
 
 -- | Zero matrix of size m x n.
 matZero :: Num a => Int -> Int -> Matrix a
-matZero m n = Matrix m n (replicate m (replicate n 0))
+matZero m n
+  | m < 0 || n < 0 = error "matZero: negative dimension"
+  | otherwise = Matrix m n (replicate m (replicate n 0))
 
 -- | n x n Identity matrix.
 matIdentity :: Num a => Int -> Matrix a
-matIdentity n =
-  Matrix n n [ [ if i == j then 1 else 0 | j <- [0 .. n - 1] ] | i <- [0 .. n - 1] ]
+matIdentity n
+  | n < 0 = error "matIdentity: negative dimension"
+  | otherwise = Matrix n n [ [ if i == j then 1 else 0 | j <- [0 .. n - 1] ] | i <- [0 .. n - 1] ]
 
 -- | Diagonal matrix with specified diagonal entries.
 matDiag :: Num a => [a] -> Matrix a
@@ -102,14 +111,14 @@ matToList = mData
 
 -- | Matrix addition: A + B.
 matAdd :: Num a => Matrix a -> Matrix a -> Matrix a
-matAdd (Matrix r1 c1 rows1) (Matrix r2 c2 rows2)
-  | r1 /= r2 || c1 /= c2 = error "matAdd: dimensions do not match"
+matAdd a@(Matrix r1 c1 rows1) b@(Matrix r2 c2 rows2)
+  | not (validShape a && validShape b) || r1 /= r2 || c1 /= c2 = error "matAdd: dimensions do not match"
   | otherwise = Matrix r1 c1 (zipWith (zipWith (+)) rows1 rows2)
 
 -- | Matrix subtraction: A - B.
 matSub :: Num a => Matrix a -> Matrix a -> Matrix a
-matSub (Matrix r1 c1 rows1) (Matrix r2 c2 rows2)
-  | r1 /= r2 || c1 /= c2 = error "matSub: dimensions do not match"
+matSub a@(Matrix r1 c1 rows1) b@(Matrix r2 c2 rows2)
+  | not (validShape a && validShape b) || r1 /= r2 || c1 /= c2 = error "matSub: dimensions do not match"
   | otherwise = Matrix r1 c1 (zipWith (zipWith (-)) rows1 rows2)
 
 -- | Scalar multiplication: c * A.
@@ -119,8 +128,8 @@ matScale c (Matrix r cols rows) =
 
 -- | Matrix multiplication: A * B.
 matMul :: forall a. Num a => Matrix a -> Matrix a -> Matrix a
-matMul (Matrix r1 c1 rows1) (Matrix r2 c2 rows2)
-  | c1 /= r2 = error "matMul: inner dimensions do not match"
+matMul a@(Matrix r1 c1 rows1) b@(Matrix r2 c2 rows2)
+  | not (validShape a && validShape b) || c1 /= r2 = error "matMul: inner dimensions do not match"
   | otherwise =
       let cols2 = if r2 == 0 then replicate c2 [] else transpose rows2
           newRows = [ [ sum (zipWith (*) row col) | col <- cols2 ] | row <- rows1 ]
