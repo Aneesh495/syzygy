@@ -17,6 +17,7 @@ module Syzygy.Core.BigInt
   , factorial
   , binomial
   , twoPeriodAssignmentCounts
+  , prefixCeilingCount
   ) where
 
 import Data.Bits (shiftR, testBit)
@@ -271,3 +272,16 @@ twoPeriodAssignmentCounts n p q alphabet
     walk (v:todo) remaining =
       let fresh = IS.fromList [u | u <- [v-p, v+p, v-q, v+q], IS.member u remaining]
       in walk (IS.toList fresh ++ todo) (IS.difference remaining fresh)
+
+-- | Number of finite +/-1 symbol strings with terminal sum s and every
+-- prefix sum at most h. Reflect the suffix after the first crossing of
+-- h+1; the bad strings biject with strings ending at 2(h+1)-s.
+-- Invalid length, parity or endpoint is explicit, not a probability.
+prefixCeilingCount :: Int -> Int -> Int -> Maybe Integer
+prefixCeilingCount n s h
+  | n < 0 || n > 4096 || h < 0 || s < negate n || s > n || odd (n+s) = Nothing
+  | s > h = Just 0
+  | h >= n = Just total
+  | otherwise = Just (total - binomial (toInteger n) (toInteger ((n+2*(h+1)-s) `div` 2)))
+  where
+    total = binomial (toInteger n) (toInteger ((n+s) `div` 2))
