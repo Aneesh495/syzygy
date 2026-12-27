@@ -63,7 +63,7 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (Vector(..), vecDot, svecFromList, svecToList, svecToDense, svecScale)
+import Syzygy.Linear.Vector (Vector(..), vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
@@ -740,6 +740,20 @@ main = do
      twoPeriodAssignmentCounts 6 3 4 2 == Just (2,0) &&
      twoPeriodAssignmentCounts 8 4 6 3 == Just (9,0) &&
      twoPeriodAssignmentCounts 3 0 2 2 == Nothing)
+
+  let badVector = Vector 2 [3] :: Vector Integer
+      goodVector = Vector 2 [1,2] :: Vector Integer
+      isRejected result = case result of Left _ -> True; Right _ -> False
+  badDot <- try (evaluate (vecDot badVector goodVector)) :: IO (Either ErrorCall Integer)
+  badAdd <- try (evaluate (vecAdd badVector goodVector)) :: IO (Either ErrorCall (Vector Integer))
+  badSub <- try (evaluate (vecSub goodVector badVector)) :: IO (Either ErrorCall (Vector Integer))
+  badZero <- try (evaluate (vecZero (-1))) :: IO (Either ErrorCall (Vector Integer))
+  assertTest "Dense vector arithmetic rejects inconsistent declared dimensions"
+    (isRejected badDot && isRejected badAdd && isRejected badSub && isRejected badZero &&
+     vecDot goodVector goodVector == 5 &&
+     vecAdd goodVector goodVector == Vector 2 [2,4] &&
+     vecSub goodVector goodVector == Vector 2 [0,0] &&
+     vecZero 0 == (Vector 0 [] :: Vector Integer))
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
