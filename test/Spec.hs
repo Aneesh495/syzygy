@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -1028,6 +1028,36 @@ main = do
      signedLatticeTupleCount [(0,0),(0,0)] [(1,1),(1,2)] == Nothing &&
      signedLatticeTupleCount [(0,0)] [] == Nothing &&
      signedLatticeTupleCount [(0,0)] [(65,0)] == Nothing)
+
+
+  let partitionShapes 0 _ = [[]]
+      partitionShapes r m = [] : [x:xs | x <- [1..m], xs <- partitionShapes (r-1) x]
+      tableauRows :: Int -> [Int] -> [[Int]] -> [[[Int]]]
+      tableauRows _ [] _ = [[]]
+      tableauRows alphabet (width:widths) previous =
+        [row:rest | row <- sequence (replicate width [1..alphabet]),
+                    and (zipWith (<=) row (drop 1 row)),
+                    null previous || and (zipWith (<) (head previous) row),
+                    rest <- tableauRows alphabet widths [row]]
+      tableauCases = [(shape,alphabet) | shape <- partitionShapes 4 4, alphabet <- [0..5]]
+      literalTableauCount shape alphabet = toInteger (length (tableauRows alphabet shape []))
+      rectangleCases = [(w,h,k) | w <- [1..5], h <- [1..5], k <- [1..5]]
+      rectangleCount w h k =
+        orderedLatticeTupleCount [(0,i) | i <- [0..k-1]] [(w,h+i) | i <- [0..k-1]]
+  assertTest "Hook-content tableau counts match 420 literal shapes and 125 lattice determinants"
+    (length tableauCases == 420 &&
+     sum [literalTableauCount shape alphabet | (shape,alphabet) <- tableauCases] == 27197 &&
+     all (\(shape,alphabet) -> semistandardTableauCount shape alphabet ==
+       Just (literalTableauCount shape alphabet)) tableauCases &&
+     all (\(w,h,k) -> semistandardTableauCount (replicate k h) (w+1) ==
+       rectangleCount w h k) rectangleCases &&
+     semistandardTableauCount (replicate 8 32) 65 ==
+       Just 39627904047204605050277236806212268621927367037763380770213480284748783736195224326073968421938680368223815223330062183637836594326003635175139171241633768223696086400 &&
+     semistandardTableauCount [] 0 == Just 1 &&
+     semistandardTableauCount [2,1] 1 == Just 0 &&
+     semistandardTableauCount [1,2] 4 == Nothing &&
+     semistandardTableauCount [0] 4 == Nothing &&
+     semistandardTableauCount [2] 66 == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount) where
 
 import Data.List (sort, group, foldl')
 import Data.Array (Array, array, (!))
@@ -106,3 +106,21 @@ binaryShellTransform weights
   | otherwise = Just
       [sum [w * shellCoefficient n x k | (k,w) <- zip [0..] weights] | x <- [0..n]]
   where n = length weights - 1
+
+
+-- | Number of semistandard tableaux of a finite partition shape over
+-- alphabet 1..alphabetSize. Rows weakly increase and columns strictly
+-- increase. The hook-content specialization computes the exact count
+-- without materializing tableaux. The empty shape has count one.
+semistandardTableauCount :: [Int] -> Int -> Maybe Integer
+semistandardTableauCount shape alphabetSize
+  | alphabetSize < 0 || alphabetSize > 65 = Nothing
+  | length shape > 64 || any (\x -> x <= 0 || x > 64) shape = Nothing
+  | or (zipWith (<) shape (drop 1 shape)) = Nothing
+  | length shape > alphabetSize = Just 0
+  | otherwise =
+      let factors = [(toInteger (alphabetSize+j-i),
+                      toInteger (width-j+length (filter (>j) (drop (i+1) shape))))
+                    | (i,width) <- zip [0..] shape, j <- [0..width-1]]
+          (q,r) = product (map fst factors) `quotRem` product (map snd factors)
+      in if r == 0 then Just q else Nothing
