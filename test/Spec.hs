@@ -27,6 +27,7 @@ import System.Exit (exitFailure, exitSuccess)
 import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
+import Data.Bits ((.&.), popCount, testBit)
 import Syzygy.Core.Partition (oddToDistinct, distinctToOdd)
 import Syzygy.Core.BigInt
   ( extendedGCD
@@ -39,7 +40,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
@@ -779,6 +780,21 @@ main = do
      matVecMul mv (vecFromList [1,2]) == vecFromList [5,11] &&
      matVecMul (matZero 0 2) (vecFromList [1,2]) == vecFromList [] &&
      matVecMul (matZero 2 0) (vecFromList []) == vecFromList [0,0])
+
+  let literalMobius n (xs :: [Integer]) =
+        [sum [if even (popCount (s-t)) then xs !! t else negate (xs !! t)
+             | t <- [0..s], t .&. s == t] | s <- [0..2^n-1]]
+      bitFunctions n = [[if testBit mask i then 1 else 0 | i <- [0..2^n-1]]
+                       | mask <- [0..2^(2^n)-1 :: Int]]
+      checkSubset n xs =
+        let m = literalMobius n xs
+        in subsetMobius n xs == Just m && subsetZeta n m == Just xs
+  assertTest "Boolean subset Mobius butterfly agrees with literal signed submask sums"
+    (and [checkSubset n xs | n <- [0..4], xs <- bitFunctions n] &&
+     subsetMobius 2 [0,1,1,1] == Just [0,1,1,-1] &&
+     subsetMobius 2 [1,2] == Nothing &&
+     subsetZeta 11 [] == Nothing &&
+     subsetZeta 3 [0,1,2,3,4,5,6,7] == Just [0,1,2,6,4,10,12,28])
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
