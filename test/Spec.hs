@@ -41,7 +41,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta, fareySequence)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
@@ -802,6 +802,13 @@ main = do
   assertTest "Exact integer square root starts from a positive upper bound"
     (all goodRoot sqrtCases && integerSqrt 4 == 2 && integerSqrt 15 == 3 &&
      integerSqrt 16 == 4 && integerSqrt (2^512) == 2^256)
+
+  let literalFarey n = sort (nub [rat a b | b <- [1..n], a <- [0..b]])
+  assertTest "Farey two-state recurrence matches literal sorted fractions and exact bounds"
+    (and [fareySequence n == Just (literalFarey n) | n <- [1..40]] &&
+     fmap length (fareySequence 100) == Just 3045 &&
+     fmap (sum . (\xs -> zipWith (-) (tail xs) xs)) (fareySequence 100) == Just 1 &&
+     fareySequence 0 == Nothing && fareySequence 257 == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
