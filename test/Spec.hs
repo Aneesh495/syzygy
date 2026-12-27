@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -950,6 +950,30 @@ main = do
      rankTwoDeterminantWitness k5 [-1,0,0,0] [0,1,-1,0] == Just (125,50,50,20,0) &&
      rankTwoDeterminantWitness (Matrix 0 0 []) [] [] == Just (1,0,0,0,0) &&
      rankTwoDeterminantWitness (Matrix 2 2 [[1,2],[0,1]]) [1,0] [0,1] == Nothing)
+
+
+  let literalShell n x k = sum [if even (popCount (mask .&. (2^x-1))) then 1 else -1
+                              | mask <- [0..2^n-1] :: [Int], popCount mask == k]
+      shellTable n = [[binaryShellCoefficient n x k | k <- [0..n]] | x <- [0..n]]
+      checkShell n =
+        let table = [[maybe 0 id (v) | v <- row] | row <- shellTable n]
+            weights = [toInteger (i*i-3*i) | i <- [0..n]]
+            mass = 2^n :: Integer
+        in and [table !! x !! k == literalShell n x k | x <- [0..n], k <- [0..n]] &&
+           and [sum [table !! i !! x * table !! x !! j | x <- [0..n]] ==
+                (if i==j then mass else 0) | i <- [0..n], j <- [0..n]] &&
+           and [sum [binomial (toInteger n) (toInteger x) * table !! x !! i * table !! x !! j | x <- [0..n]] ==
+                (if i==j then mass * binomial (toInteger n) (toInteger i) else 0)
+                | i <- [0..n], j <- [0..n]] &&
+           (binaryShellTransform weights >>= binaryShellTransform) == Just (map (*mass) weights)
+  assertTest "Radial shell coefficients and involution match 4097 literal subset character evaluations"
+    (all checkShell [0..8] &&
+     binaryShellCoefficient 64 32 32 == Just 601080390 &&
+     binaryShellCoefficient 64 0 32 == Just 1832624140942590534 &&
+     binaryShellCoefficient 65 0 0 == Nothing &&
+     binaryShellCoefficient 4 5 0 == Nothing &&
+     binaryShellTransform [] == Nothing &&
+     binaryShellTransform (replicate 66 0) == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
