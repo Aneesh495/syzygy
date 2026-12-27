@@ -14,8 +14,12 @@ module Syzygy.Linear.Gaussian
   , MinorRankProfile(..)
   , minorRankProfile
   , rankTwoDeterminantWitness
+  , signedLatticeTupleCount
+  , orderedLatticeTupleCount
   ) where
 
+import Data.List (nub, sort)
+import Syzygy.Core.BigInt (binomial)
 import Syzygy.Linear.Matrix
   ( Matrix(..)
   , matRows
@@ -283,3 +287,32 @@ rankTwoDeterminantWitness (Matrix n m rows) u v
     d = det (shifted 1 1) - a - b - c
     w = negate (bareissDeterminant (Matrix (n+1) (n+1)
          (zipWith (\row x -> row ++ [x]) rows u ++ [v ++ [0]])))
+
+-- | Signed count of vertex-disjoint monotone paths between finite abstract
+-- lattice endpoints. Intersecting families cancel by exchanging tails.
+-- This is NOT the unsigned count for arbitrary endpoint order; opposite
+-- permutations can cancel even when disjoint families exist.
+signedLatticeTupleCount :: [(Int, Int)] -> [(Int, Int)] -> Maybe Integer
+signedLatticeTupleCount starts ends
+  | length starts /= length ends || length starts > 8 = Nothing
+  | length (nub starts) /= length starts || length (nub ends) /= length ends = Nothing
+  | not (all bounded (starts ++ ends)) = Nothing
+  | otherwise = Just (bareissDeterminant (Matrix n n [[paths a b | b <- ends] | a <- starts]))
+  where
+    n = length starts
+    bounded (x,y) = x >= 0 && x <= 64 && y >= 0 && y <= 64
+    paths (x,y) (u,v)
+      | u < x || v < y = 0
+      | otherwise = binomial (toInteger (u-x+v-y)) (toInteger (u-x))
+
+-- | With distinct ascending endpoints on two vertical boundaries, only
+-- the identity permutation can be disjoint. The signed count is then
+-- exactly the unsigned count. Reject unsorted or mixed-boundary inputs.
+orderedLatticeTupleCount :: [(Int, Int)] -> [(Int, Int)] -> Maybe Integer
+orderedLatticeTupleCount [] [] = Just 1
+orderedLatticeTupleCount starts@((left,_):_) ends@((right,_):_)
+  | left >= right || not (onBoundary left starts && onBoundary right ends) = Nothing
+  | otherwise = signedLatticeTupleCount starts ends
+  where
+    onBoundary x es = all ((== x) . fst) es && map snd es == sort (map snd es)
+orderedLatticeTupleCount _ _ = Nothing
