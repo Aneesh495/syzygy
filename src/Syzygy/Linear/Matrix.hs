@@ -129,7 +129,10 @@ matMul (Matrix r1 c1 rows1) (Matrix r2 c2 rows2)
 -- | Matrix-vector multiplication: A * v.
 matVecMul :: Num a => Matrix a -> Vector a -> Vector a
 matVecMul mat v
-  | matCols mat /= length (vecToList v) = error "matVecMul: dimensions do not match"
+  | matCols mat /= vDim v || vDim v /= length (vecToList v)
+      || matRows mat /= length (mData mat)
+      || any ((/= matCols mat) . length) (mData mat)
+      || matRows mat < 0 || matCols mat < 0 = error "matVecMul: dimensions do not match"
   | otherwise =
       let xs = vecToList v
           newXs = [ sum (zipWith (*) row xs) | row <- mData mat ]
