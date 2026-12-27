@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -883,6 +883,29 @@ main = do
      multisetInversionPolynomial [-1] == Nothing &&
      multisetInversionPolynomial [25] == Nothing)
 
+
+  let descCases = [[a,b,c] | a <- [0..8], b <- [0..8-a], c <- [0..8-a-b]]
+      adjacentDesc xs = length (filter id (zipWith (>) xs (drop 1 xs)))
+      literalDesc cs = let ks = map adjacentDesc (literalWords cs)
+                       in [toInteger (length (filter (==k) ks)) | k <- [0..maximum ks]]
+      descLaws = [(cs, p) | cs <- descCases, Just p <- [multisetDescentPolynomial cs]]
+      isPal p = p == reverse p
+      equalActive cs = case filter (>0) cs of
+        [] -> True
+        x:xs -> all (==x) xs
+  assertTest "Multiset strict descent polynomial agrees with 165 literal populations and 9841 words"
+    (length descLaws == 165 && sum (map (length . literalWords) descCases) == 9841 &&
+     all (\(cs,p) -> p == literalDesc cs && isPal p == equalActive cs &&
+          length p == sum cs - maximum (0:cs) + 1) descLaws &&
+     length [() | (_,p) <- descLaws, isPal p] == 39 &&
+     multisetDescentPolynomial [3,2,1] == Just [1,17,33,9] &&
+     (case multisetDescentPolynomial [8,8,8,8] of
+        Just p -> length p == 25 && head p == 1 && last p == 1 &&
+                  sum p == 99561092450391000 && maximum p == 24597815314268560
+        Nothing -> False) &&
+     multisetDescentPolynomial [] == Just [1] &&
+     multisetDescentPolynomial [-1] == Nothing &&
+     multisetDescentPolynomial [65,64] == Nothing)
 
   let malformedDense = [Vector 2 [7], Vector 1 [7,8], Vector (-1) []] :: [Vector Integer]
   badIndexes <- mapM (\v -> try (evaluate (vecIndex v 0)) :: IO (Either ErrorCall Integer)) malformedDense
