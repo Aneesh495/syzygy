@@ -33,6 +33,7 @@ import Syzygy.Core.BigInt
   , modPow
   , isPrime
   , binomial
+  , twoPeriodAssignmentCounts
   , chineseRemainder
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
@@ -725,6 +726,20 @@ main = do
      and [directionSum [a,b] [c,d] == c+d | a <- [-2..2], b <- [-2..2], c <- [-2..2], d <- [-2..2]] &&
      directionSum [] [] == 0 &&
      directionalDeriv (\xs -> product xs) [2,3] [4,5] == (22 :: Integer))
+
+  let allWords 0 _ = [[]]
+      allWords len alphabet = [x:xs | x <- [0..alphabet-1], xs <- allWords (len-1) alphabet]
+      hasPeriod p xs = and (zipWith (==) xs (drop p xs))
+      directCount n p q alphabet =
+        let ws = filter (\xs -> hasPeriod p xs && hasPeriod q xs) (allWords n alphabet)
+        in (toInteger (length ws), toInteger (length (filter (not . hasPeriod (gcd p q)) ws)))
+  assertTest "Finite two-period equality counts match literal binary and ternary words"
+    (and [twoPeriodAssignmentCounts n p q (toInteger a) == Just (directCount n p q a) |
+          a <- [2,3], n <- [1..7], p <- [1..n], q <- [p..n]] &&
+     twoPeriodAssignmentCounts 5 3 4 2 == Just (4,2) &&
+     twoPeriodAssignmentCounts 6 3 4 2 == Just (2,0) &&
+     twoPeriodAssignmentCounts 8 4 6 3 == Just (9,0) &&
+     twoPeriodAssignmentCounts 3 0 2 2 == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
