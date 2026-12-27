@@ -41,7 +41,7 @@ import Syzygy.Core.BigInt
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
   mergePairMoments, pairMomentCount, pairMeanSquaredDifference,
-  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta, fareySequence)
+  pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta, fareySequence, occupancySingletonCounts)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
@@ -1185,6 +1185,30 @@ main = do
      semistandardWeightMoments [1,2] 4 == Nothing &&
      case semistandardWeightMoments (replicate 4 10) 13 of
        Just (18748054569029968, Just (240,690,_)) -> True
+       _ -> False)
+
+
+  let occupancyCases = [(n,m) | n <- [0..7], m <- [1..5]]
+      literalAllocation n m =
+        let observations = sequence (replicate n [0..m-1])
+            signatures = [ (length groups, length (filter ((==1) . length) groups))
+                         | word <- observations, let groups = group (sort word) ]
+        in [(head g,toInteger (length g)) | g <- group (sort signatures)]
+  assertTest "Exact occupancy singleton joint masses match 123044 literal label words"
+    (sum [m^n | (n,m) <- occupancyCases] == 123044 &&
+     all (\(n,m) -> occupancySingletonCounts n m == Just (literalAllocation n m))
+         occupancyCases &&
+     occupancySingletonCounts (-1) 1 == Nothing &&
+     occupancySingletonCounts 1 0 == Nothing &&
+     occupancySingletonCounts 31 12 == Nothing &&
+     case occupancySingletonCounts 30 12 of
+       Just cells -> length cells == 78 &&
+         sum (map snd cells) == 237376313799769806328950291431424 &&
+         sum [v | ((12,_),v) <- cells] == 85252564449786382411735260288000 &&
+         sum [v | ((_,0),v) <- cells] == 10880646226434379651571994527784 &&
+         lookup (12,0) cells == Just 638816877650992379231692800000 &&
+         sum [toInteger singleton*v | ((_,singleton),v) <- cells] ==
+           571071346981736966789197213760760
        _ -> False)
 
   putStrLn "\n========================================================================"

@@ -32,6 +32,7 @@ module Syzygy.Core.Rational
   , subsetMobius
   , subsetZeta
   , fareySequence
+  , occupancySingletonCounts
   ) where
 
 import GHC.Generics (Generic)
@@ -356,3 +357,21 @@ fareySequence n
       | otherwise =
           let k = (n+b) `div` d
           in Rat c d : go c d (k*c-a) (k*d-b)
+
+
+-- | Exact joint masses for occupied categories and singleton categories
+-- in a finite artificial word of n labelled positions over m labels.
+-- Adding one position chooses an empty label, singleton label, or already
+-- multiply occupied label; these have multiplicities m-k, s, and k-s.
+-- No empirical sample, inference, or independence assumption.
+occupancySingletonCounts :: Int -> Int -> Maybe [((Int,Int),Integer)]
+occupancySingletonCounts n m
+  | n < 0 || n > 30 || m < 1 || m > 12 = Nothing
+  | otherwise = Just . M.toAscList $
+      foldl' (\table _ -> step table) (M.singleton (0,0) 1) [1..n]
+  where
+    step table = M.fromListWith (+)
+      [ ((nextK,nextS),mass * toInteger choices)
+      | ((k,s),mass) <- M.toList table
+      , (nextK,nextS,choices) <- [(k+1,s+1,m-k),(k,s-1,s),(k,s,k-s)]
+      , choices > 0 ]
