@@ -1,8 +1,9 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
 
 import Data.Ratio ((%))
 import Data.List (sort, group, foldl')
+import qualified Data.Map.Strict as M
 import Data.Array (Array, array, (!))
 
 -- A finite list is bounded by total weight, not by machine arithmetic.
@@ -164,3 +165,26 @@ multisetDescentPolynomial cs
     values = [product [choose (k+c) c | c <- cs] | k <- [0..degree]]
     signs = [(if even j then 1 else -1) * choose (n+1) j | j <- [0..degree]]
     coefficient k = sum (zipWith (*) (take (k+1) signs) (reverse (take (k+1) values)))
+
+
+-- | Rows are strict adjacent descents, columns are all strict inversions.
+-- The finite dynamic program groups prefixes with the same used
+-- multiplicities, final symbol and two statistics. Appending symbol j
+-- contributes one descent iff the previous symbol exceeds j, and
+-- sum of used multiplicities above j inversions. Zero rows are retained.
+multisetDescentInversionTable :: [Int] -> Maybe [[Integer]]
+multisetDescentInversionTable cs
+  | length cs > 6 || any (\x -> x < 0 || x > 12) cs || sum cs > 12 = Nothing
+  | otherwise = Just [[M.findWithDefault 0 (d,i) totals | i <- [0..pairs]]
+                      | d <- [0..n-maximum (0:cs)]]
+  where
+    n = sum cs
+    pairs = sum [a*b | (k,a) <- zip [0..] cs, b <- drop (k+1) cs]
+    initial = M.singleton (replicate (length cs) 0, -1, 0, 0) 1
+    advance states = M.fromListWith (+)
+      [ (([if k == j then u+1 else u | (k,u) <- zip [0..] used],
+          j, d + fromEnum (lastLabel > j), i + sum (drop (j+1) used)), w)
+      | ((used,lastLabel,d,i),w) <- M.toList states
+      , (j,(u,c)) <- zip [0..] (zip used cs), u < c ]
+    totals = M.fromListWith (+)
+      [((d,i),w) | ((_,_,d,i),w) <- M.toList (iterate advance initial !! n)]
