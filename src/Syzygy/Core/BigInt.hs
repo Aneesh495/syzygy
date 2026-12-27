@@ -16,9 +16,11 @@ module Syzygy.Core.BigInt
   , factorize
   , factorial
   , binomial
+  , twoPeriodAssignmentCounts
   ) where
 
 import Data.Bits (shiftR, testBit)
+import qualified Data.IntSet as IS
 
 -- | Extended Euclidean Algorithm.
 -- Given integers a and b, computes (g, x, y) such that:
@@ -250,3 +252,22 @@ binomial n k
       let num = product [(n - k + 1) .. n]
           den = factorial k
       in num `div` den
+
+-- | Exact counts over a labelled alphabet of synthetic length-n words
+-- satisfying two finite periods, and those violating their gcd period.
+-- Each connected equality class receives one independent alphabet symbol.
+twoPeriodAssignmentCounts :: Int -> Int -> Int -> Integer -> Maybe (Integer, Integer)
+twoPeriodAssignmentCounts n p q alphabet
+  | n < 1 || n > 4096 || p < 1 || q < 1 || p > n || q > n || alphabet < 1 = Nothing
+  | otherwise =
+      let total = alphabet ^ components (IS.fromList [0 .. n - 1]) 0
+      in Just (total, total - alphabet ^ gcd p q)
+  where
+    components :: IS.IntSet -> Int -> Int
+    components remaining count = case IS.minView remaining of
+      Nothing -> count
+      Just (v, rest) -> components (walk [v] rest) (count + 1)
+    walk [] remaining = remaining
+    walk (v:todo) remaining =
+      let fresh = IS.fromList [u | u <- [v-p, v+p, v-q, v+q], IS.member u remaining]
+      in walk (IS.toList fresh ++ todo) (IS.difference remaining fresh)
