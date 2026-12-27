@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount) where
 
 import Data.List (sort, group, foldl')
 import Data.Array (Array, array, (!))
@@ -48,3 +48,22 @@ multisetInversionPolynomial cs
           [((i,j), if i == 0 || j == 0 then [1]
                    else add (replicate j 0 ++ table ! (i-1,j)) (table ! (i,j-1)))
           | i <- [0..a], j <- [0..b]]
+
+
+-- | Exact number of cyclic rotation orbits of words with prescribed
+-- multiplicities. A rotation by i partitions n positions into gcd(n,i)
+-- cycles of equal length. The fixed words assign whole cycles to symbols.
+multisetNecklaceCount :: [Int] -> Maybe Integer
+multisetNecklaceCount cs
+  | length cs > 8 || any (\x -> x < 0 || x > 60) cs || sum cs > 60 = Nothing
+  | n == 0 = Just 1
+  | otherwise = Just (sum [fixed i | i <- [0..n-1]] `div` toInteger n)
+  where
+    n = sum cs
+    fact k = product [1..toInteger k]
+    fixed i =
+      let cycleLength = n `div` gcd n i
+          sizes = map (`div` cycleLength) cs
+      in if all (\x -> x `mod` cycleLength == 0) cs
+         then fact (sum sizes) `div` product (map fact sizes)
+         else 0

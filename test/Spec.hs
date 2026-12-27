@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -839,6 +839,19 @@ main = do
           svecToDense (denseToSparse (vecFromList [a,b])) == vecFromList [a,b] |
           a <- [-5..5], b <- [-5..5]] &&
      svecToList (denseToSparse (vecFromList [] :: Vector Integer)) == [])
+
+
+  let rotationsOf [] = [[]]
+      rotationsOf xs = [drop j xs ++ take j xs | j <- [0..length xs-1]]
+      literalOrbits cs = toInteger (length (nub (map (minimum . rotationsOf) (literalWords cs))))
+      contentCases = [[a,n-a] | n <- [1..10], a <- [0..n]] ++
+        [[a,b,n-a-b] | n <- [1..7], a <- [0..n], b <- [0..n-a]]
+  assertTest "Fixed-content cyclic orbits match 184 literal multiset populations"
+    (length contentCases == 184 &&
+     and [multisetNecklaceCount cs == Just (literalOrbits cs) | cs <- contentCases] &&
+     multisetNecklaceCount [30,30] == Just 1971076362005880 &&
+     multisetNecklaceCount [] == Just 1 && multisetNecklaceCount [0,0] == Just 1 &&
+     multisetNecklaceCount [61] == Nothing && multisetNecklaceCount [-1,1] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
