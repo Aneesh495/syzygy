@@ -20,7 +20,7 @@ module Syzygy.Core.BigInt
   , prefixCeilingCount
   ) where
 
-import Data.Bits (shiftR, testBit)
+import Data.Bits (shiftL, shiftR, testBit)
 import qualified Data.IntSet as IS
 
 -- | Extended Euclidean Algorithm.
@@ -202,7 +202,9 @@ integerSqrt n
   | n == 0    = 0
   | n < 4     = 1
   | otherwise =
-      let initGuess = 1 `shiftR` ((integerLog2 n + 1) `div` 2)
+      -- Start above the root. Right-shifting one made the initial
+      -- divisor zero for every n >= 4.
+      let initGuess = 1 `shiftL` ((integerLog2 n + 2) `div` 2)
       in newton initGuess
   where
     newton x =
