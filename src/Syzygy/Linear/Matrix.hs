@@ -149,14 +149,20 @@ matTrace mat
   | matRows mat /= matCols mat = error "matTrace: matrix must be square"
   | otherwise = sum [ matGet mat i i | i <- [0 .. matRows mat - 1] ]
 
--- | Submatrix formed by rows in [rStart .. rEnd] and cols in [cStart .. cEnd].
+-- | Submatrix formed by inclusive row and column ranges. Empty slices
+-- are valid, but each axis must have in-range boundaries independently.
 subMatrix :: Int -> Int -> Int -> Int -> Matrix a -> Matrix a
-subMatrix rStart rEnd cStart cEnd mat =
-  let rowIndices = [rStart .. rEnd]
-      colIndices = [cStart .. cEnd]
-      rows = [ [ matGet mat i j | j <- colIndices ] | i <- rowIndices ]
-  -- No rows does not mean no columns: preserve the requested shape.
-  in Matrix (length rowIndices) (length colIndices) rows
+subMatrix rStart rEnd cStart cEnd mat
+  | not (validRange (matRows mat) rStart rEnd &&
+         validRange (matCols mat) cStart cEnd) = error "subMatrix: range out of bounds"
+  | otherwise =
+      let rowIndices = [rStart .. rEnd]
+          colIndices = [cStart .. cEnd]
+          rows = [ [ matGet mat i j | j <- colIndices ] | i <- rowIndices ]
+      -- No rows does not mean no columns: preserve the requested shape.
+      in Matrix (length rowIndices) (length colIndices) rows
+  where
+    validRange size start end = start >= 0 && start <= size && end >= -1 && end < size
 
 -- | Minor matrix formed by deleting row delR and column delC.
 minorMatrix :: Int -> Int -> Matrix a -> Matrix a

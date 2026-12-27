@@ -709,6 +709,10 @@ main = do
         , swapRows (-1) (-1) matrixForIndexCheck, scaleRow 2 3 matrixForIndexCheck
         , scaleRow (-1) 3 matrixForIndexCheck, addRowMultiple 2 0 1 matrixForIndexCheck
         , addRowMultiple 0 (-1) 1 matrixForIndexCheck
+        , subMatrix 0 (-1) 0 2 matrixForIndexCheck
+        , subMatrix 2 2 0 (-1) matrixForIndexCheck
+        , subMatrix (-1) (-1) 0 (-1) matrixForIndexCheck
+        , subMatrix 0 (-1) 2 2 matrixForIndexCheck
         ]
       rejectsIndex mat = do
         result <- try (evaluate (mNumRows mat + mNumCols mat + fromInteger (sum (concat (mData mat))))) :: IO (Either ErrorCall Int)
