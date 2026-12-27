@@ -67,7 +67,7 @@ import Syzygy.Polynomial.Arithmetic
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
+import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
@@ -743,6 +743,23 @@ main = do
      addColMultiple 0 1 2 matrixForIndexCheck == Matrix 2 2 [[5,2],[11,4]] &&
      swapCols 0 1 emptyRows == emptyRows && scaleCol 1 3 emptyRows == emptyRows &&
      addColMultiple 0 1 2 emptyRows == emptyRows)
+
+  let validSquare = Matrix 2 2 [[1,2],[3,4]] :: Matrix Integer
+      malformedMatrices = [Matrix 2 2 [[1],[3,4]], Matrix 2 2 [[1,2]],
+                           Matrix 2 2 [[1,2],[3,4],[]], Matrix 2 2 [[1,2,3],[4,5,6]]]
+      invalidShapeOperations = [op a b | op <- [matAdd,matSub,matMul],
+                               bad <- malformedMatrices,
+                               (a,b) <- [(bad,validSquare),(validSquare,bad)]]
+                              ++ [matZero (-1) 0, matZero 0 (-1), matIdentity (-1)]
+  malformedRejections <- mapM rejectsIndex invalidShapeOperations
+  assertTest "Exact matrix arithmetic rejects malformed shapes rather than zip truncation"
+    (and malformedRejections &&
+     matAdd validSquare validSquare == Matrix 2 2 [[2,4],[6,8]] &&
+     matSub validSquare validSquare == matZero 2 2 &&
+     matMul validSquare validSquare == Matrix 2 2 [[7,10],[15,22]] &&
+     matAdd (matZero 0 3) (matZero 0 3) == (matZero 0 3 :: Matrix Integer) &&
+     matMul (matZero 2 0) (matZero 0 3) == (matZero 2 3 :: Matrix Integer) &&
+     matIdentity 0 == (matZero 0 0 :: Matrix Integer))
 
   let directionSum xs vs = directionalDeriv sum xs vs :: Integer
       mismatches = [([1,2],[3]), ([1],[2,3]), ([],[1]), ([1],[])]
