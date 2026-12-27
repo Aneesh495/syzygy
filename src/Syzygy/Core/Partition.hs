@@ -1,7 +1,8 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial) where
 
-import Data.List (sort, group)
+import Data.List (sort, group, foldl')
+import Data.Array (Array, array, (!))
 
 -- A finite list is bounded by total weight, not by machine arithmetic.
 valid :: [Integer] -> Bool
@@ -25,3 +26,25 @@ distinctToOdd xs
     expand c k
       | odd k = replicate c k
       | otherwise = expand (2*c) (k `div` 2)
+
+
+-- | Coefficient k counts distinct words of the prescribed multiplicities
+-- with exactly k strict inversions. Equal symbols never form inversions.
+-- Inserting each new largest symbol class gives a Gaussian binomial factor.
+multisetInversionPolynomial :: [Int] -> Maybe [Integer]
+multisetInversionPolynomial cs
+  | length cs > 8 || any (\x -> x < 0 || x > 24) cs || sum cs > 24 = Nothing
+  | otherwise = Just (snd (foldl' step (0, [1]) cs))
+  where
+    step (n, p) m = (n+m, convolution p (binary n m))
+    add xs ys = zipWith (+) (take size (xs ++ repeat 0)) (take size (ys ++ repeat 0))
+      where size = max (length xs) (length ys)
+    convolution xs ys = foldl' add []
+      [replicate k 0 ++ map (*x) ys | (k,x) <- zip [0..] xs]
+    binary a b = table ! (a,b)
+      where
+        table :: Array (Int, Int) [Integer]
+        table = array ((0,0),(a,b))
+          [((i,j), if i == 0 || j == 0 then [1]
+                   else add (replicate j 0 ++ table ! (i-1,j)) (table ! (i,j-1)))
+          | i <- [0..a], j <- [0..b]]

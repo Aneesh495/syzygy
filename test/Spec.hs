@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -809,6 +809,23 @@ main = do
      fmap length (fareySequence 100) == Just 3045 &&
      fmap (sum . (\xs -> zipWith (-) (tail xs) xs)) (fareySequence 100) == Just 1 &&
      fareySequence 0 == Nothing && fareySequence 257 == Nothing)
+
+
+  let literalWords counts
+        | sum counts == 0 = [[]]
+        | otherwise = [i:xs | (i,c) <- zip [0..] counts, c > 0,
+                       xs <- literalWords [if j == i then v-1 else v | (j,v) <- zip [0..] counts]]
+      strictInv xs = length [(a,b) | (i,a) <- zip [0..] xs, b <- drop (i+1) xs, a > b]
+      literalInv cs = let ks = map strictInv (literalWords cs)
+                      in [toInteger (length (filter (==k) ks)) | k <- [0..maximum ks]]
+  assertTest "Multiset inversion polynomial matches 115 literal word populations"
+    (and [multisetInversionPolynomial cs == Just (literalInv cs) |
+          a <- [0..4], b <- [0..4], c <- [0..4], let cs = [a,b,c], sum cs <= 9] &&
+     fmap sum (multisetInversionPolynomial [8,8,8]) == Just 9465511770 &&
+     fmap maximum (multisetInversionPolynomial [8,8,8]) == Just 196893250 &&
+     multisetInversionPolynomial [] == Just [1] &&
+     multisetInversionPolynomial [-1] == Nothing &&
+     multisetInversionPolynomial [25] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
