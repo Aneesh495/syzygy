@@ -157,16 +157,20 @@ subMatrix rStart rEnd cStart cEnd mat =
 
 -- | Minor matrix formed by deleting row delR and column delC.
 minorMatrix :: Int -> Int -> Matrix a -> Matrix a
-minorMatrix delR delC (Matrix r cols rows) =
-  let filteredRows = [ [ val | (j, val) <- zip [0 ..] row, j /= delC ]
-                     | (i, row) <- zip [0 ..] rows
-                     , i /= delR
-                     ]
-  in Matrix (r - 1) (cols - 1) filteredRows
+minorMatrix delR delC (Matrix r cols rows)
+  | delR < 0 || delR >= r || delC < 0 || delC >= cols =
+      error "minorMatrix: index out of bounds"
+  | otherwise =
+      let filteredRows = [ [ val | (j, val) <- zip [0 ..] row, j /= delC ]
+                         | (i, row) <- zip [0 ..] rows
+                         , i /= delR
+                         ]
+      in Matrix (r - 1) (cols - 1) filteredRows
 
 -- | Elementary row operation: swaps row i and row j.
 swapRows :: Int -> Int -> Matrix a -> Matrix a
 swapRows i j mat@(Matrix r cols rows)
+  | i < 0 || i >= r || j < 0 || j >= r = error "swapRows: index out of bounds"
   | i == j = mat
   | otherwise =
       let rowI = rows !! i
@@ -178,20 +182,25 @@ swapRows i j mat@(Matrix r cols rows)
 
 -- | Elementary row operation: scales row i by scalar factor c.
 scaleRow :: Num a => Int -> a -> Matrix a -> Matrix a
-scaleRow i c (Matrix r cols rows) =
-  let newRows = [ if k == i then map (c *) row else row | (k, row) <- zip [0 .. r - 1] rows ]
-  in Matrix r cols newRows
+scaleRow i c (Matrix r cols rows)
+  | i < 0 || i >= r = error "scaleRow: index out of bounds"
+  | otherwise =
+      let newRows = [ if k == i then map (c *) row else row | (k, row) <- zip [0 .. r - 1] rows ]
+      in Matrix r cols newRows
 
 -- | Elementary row operation: targetRow <- targetRow + lambda * sourceRow.
 addRowMultiple :: Num a => Int -> Int -> a -> Matrix a -> Matrix a
-addRowMultiple target source lambda (Matrix r cols rows) =
-  let sourceRow = rows !! source
-      newRows = [ if k == target
-                  then zipWith (\t s -> t + lambda * s) row sourceRow
-                  else row
-                | (k, row) <- zip [0 .. r - 1] rows
-                ]
-  in Matrix r cols newRows
+addRowMultiple target source lambda (Matrix r cols rows)
+  | target < 0 || target >= r || source < 0 || source >= r =
+      error "addRowMultiple: index out of bounds"
+  | otherwise =
+      let sourceRow = rows !! source
+          newRows = [ if k == target
+                      then zipWith (\t s -> t + lambda * s) row sourceRow
+                      else row
+                    | (k, row) <- zip [0 .. r - 1] rows
+                    ]
+      in Matrix r cols newRows
 
 instance Show a => Show (Matrix a) where
   show (Matrix r cols rows) =
