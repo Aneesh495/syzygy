@@ -64,8 +64,8 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (Vector(..), vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
+import Syzygy.Linear.Vector (vecFromList, Vector(..), vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
+import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
