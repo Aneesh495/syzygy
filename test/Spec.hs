@@ -69,7 +69,7 @@ import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
-import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness)
+import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
@@ -991,6 +991,43 @@ main = do
      binaryShellCoefficient 4 5 0 == Nothing &&
      binaryShellTransform [] == Nothing &&
      binaryShellTransform (replicate 66 0) == Nothing)
+
+
+  let latticePaths :: (Int,Int) -> (Int,Int) -> [[(Int,Int)]]
+      latticePaths a@(x,y) b@(u,v)
+        | x>u || y>v = []
+        | a==b = [[a]]
+        | otherwise = map (a:) (latticePaths (x+1,y) b ++ latticePaths (x,y+1) b)
+      noShared paths =
+        let vertices = concat paths in length vertices == length (nub vertices)
+      endpointPermutations a b =
+        [ (p, length (filter noShared (sequence (zipWith latticePaths a (map (b !!) p)))))
+        | p <- permutations [0 .. length b-1] ]
+      parity p = if even (length [() | (i,x) <- zip [0..] p, y <- drop (i+1) p, x>y]) then 1 else -1
+      literalSigned a b = sum [toInteger (parity p * n) | (p,n) <- endpointPermutations a b]
+      literalUnsigned a b = sum (map snd (endpointPermutations a b))
+      subsets k xs = filter ((==k) . length) (subsequences xs)
+      orderedCases =
+        [(map (\y -> (0,y)) a, map (\y -> (w,y)) b)
+        | w <- [1..3], k <- [2,3], a <- subsets k [0..3], b <- subsets k [0..3]]
+      points = [(x,y) | x <- [0..2], y <- [0..2]]
+      arbitraryCases = [(a,b) | a <- subsets 2 points, b <- subsets 2 points,
+                                all (\v -> v `notElem` b) a]
+      mixed a b = [(p,n) | (p,n) <- endpointPermutations a b, n>0]
+  assertTest "Lattice endpoint determinants match 912 literal disjoint path tuple controls"
+    (length orderedCases == 156 && length arbitraryCases == 756 &&
+     all (\(a,b) -> signedLatticeTupleCount a b == Just (literalSigned a b)) (orderedCases ++ arbitraryCases) &&
+     all (\(a,b) -> orderedLatticeTupleCount a b == Just (toInteger (literalUnsigned a b))) orderedCases &&
+     length (filter (\(a,b) -> length (mixed a b) == 2) arbitraryCases) == 6 &&
+     signedLatticeTupleCount [(0,0),(0,1)] [(1,1),(2,2)] == Just 0 &&
+     literalUnsigned [(0,0),(0,1)] [(1,1),(2,2)] == 2 &&
+     signedLatticeTupleCount [(0,0),(0,1)] [(0,2),(1,0)] == Just (-1) &&
+     signedLatticeTupleCount [(0,0)] [(64,64)] == Just 23951146041928082866135587776380551750 &&
+     orderedLatticeTupleCount [(0,1),(0,0)] [(3,1),(3,2)] == Nothing &&
+     orderedLatticeTupleCount [(0,0),(1,1)] [(3,1),(3,2)] == Nothing &&
+     signedLatticeTupleCount [(0,0),(0,0)] [(1,1),(1,2)] == Nothing &&
+     signedLatticeTupleCount [(0,0)] [] == Nothing &&
+     signedLatticeTupleCount [(0,0)] [(65,0)] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
