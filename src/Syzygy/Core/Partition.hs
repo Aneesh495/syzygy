@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial, multisetEqualNeighborPolynomial) where
 
 import Data.Ratio ((%))
 import Data.List (sort, group, foldl')
@@ -214,3 +214,26 @@ durfeeAreaPolynomial rows columns d
         value a b = take (a*b+1) $
           zipWith (+) (table ! (a,b-1) ++ repeat 0)
                       (replicate b 0 ++ table ! (a-1,b) ++ repeat 0)
+
+-- | Equal-neighbor histogram over distinct abstract multiset words.
+-- Contract chosen consecutive occurrence bonds within each symbol class.
+-- A word with B actual equal neighbors contributes C(B,j) to moment j;
+-- binomial inversion then recovers the exact coefficient at B = k.
+multisetEqualNeighborPolynomial :: [Int] -> Maybe [Integer]
+multisetEqualNeighborPolynomial cs
+  | length cs > 8 || any (\x -> x < 0 || x > 24) cs || sum cs > 24 = Nothing
+  | otherwise = Just [sum [(-1)^(j-k) * choose j k * moment j | j <- [k..cap]] | k <- [0..cap]]
+  where
+    cap = sum (map (max 0 . subtract 1) cs)
+    factorial :: Int -> Integer
+    factorial n = product [1..toInteger n]
+    choose :: Int -> Int -> Integer
+    choose n k
+      | k < 0 || k > n = 0
+      | otherwise = factorial n `div` (factorial k * factorial (n-k))
+    multinomial xs = factorial (sum xs) `div` product (map factorial xs)
+    choices = sequence [[(c-r,r,choose (max 0 (c-1)) r) | r <- [0..max 0 (c-1)]] | c <- cs]
+    moments = M.fromListWith (+)
+      [(sum [r | (_,r,_) <- picked], product [w | (_,_,w) <- picked] *
+        multinomial [c | (c,_,_) <- picked]) | picked <- choices]
+    moment j = M.findWithDefault 0 j moments
