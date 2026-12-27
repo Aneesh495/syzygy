@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -877,6 +877,28 @@ main = do
                   sum xs == 2432902008176640000 &&
                   permutationFixedPointPolynomial (-1) == Nothing &&
                   permutationFixedPointPolynomial 65 == Nothing
+       Nothing -> False)
+
+  let restrictedGrowth n
+        | n == 0 = [[]]
+        | otherwise = extend (n-1) [0]
+        where
+          extend 0 xs = [xs]
+          extend k xs = concat [extend (k-1) (xs ++ [v]) | v <- [0..maximum xs+1]]
+      noncrossing xs = not (or [xs !! a == xs !! c && xs !! b == xs !! d &&
+                                xs !! a /= xs !! b |
+                                a <- [0..length xs-1], b <- [a+1..length xs-1],
+                                c <- [b+1..length xs-1], d <- [c+1..length xs-1]])
+      literalBlocks n = map (length . nub) (filter noncrossing (restrictedGrowth n))
+      literalNarayana n = let ks = literalBlocks n
+                          in [toInteger (length (filter (==k) ks)) | k <- [0..n]]
+  assertTest "Narayana coefficients match 5296 literal set partitions and 2056 noncrossing"
+    (sum [length (restrictedGrowth n) | n <- [0..8]] == 5296 &&
+     sum [length (literalBlocks n) | n <- [0..8]] == 2056 &&
+     all (\n -> narayanaPolynomial n == Just (literalNarayana n)) [0..8] &&
+     case narayanaPolynomial 20 of
+       Just cs -> sum cs == 6564120420 && cs !! 10 == 1551580888 &&
+                  narayanaPolynomial (-1) == Nothing && narayanaPolynomial 65 == Nothing
        Nothing -> False)
 
   putStrLn "\n========================================================================"

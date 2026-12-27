@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial) where
 
 import Data.List (sort, group, foldl')
 import Data.Array (Array, array, (!))
@@ -67,3 +67,15 @@ multisetNecklaceCount cs
       in if all (\x -> x `mod` cycleLength == 0) cs
          then fact (sum sizes) `div` product (map fact sizes)
          else 0
+
+-- | The coefficient of z^k counts noncrossing set partitions of n labels
+-- with k blocks, or Dyck words of semilength n with k peaks. Empty size has
+-- the constant polynomial 1. Exact integer arithmetic, bounded dimensions.
+narayanaPolynomial :: Int -> Maybe [Integer]
+narayanaPolynomial n
+  | n < 0 || n > 64 = Nothing
+  | n == 0 = Just [1]
+  | otherwise = Just (0 : [choose n k * choose n (k-1) `div` toInteger n | k <- [1..n]])
+  where
+    fact x = product [1..toInteger x]
+    choose x y = fact x `div` (fact y * fact (x-y))
