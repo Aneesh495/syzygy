@@ -55,6 +55,7 @@ abelianGroupStructure snf =
 -- | Elementary column operations on a matrix (acting by post-multiplication).
 swapCols :: Int -> Int -> Matrix a -> Matrix a
 swapCols j1 j2 (Matrix r cols rows)
+  | j1 < 0 || j1 >= cols || j2 < 0 || j2 >= cols = error "swapCols: index out of bounds"
   | j1 == j2 = Matrix r cols rows
   | otherwise =
       let swapRow rList =
@@ -66,19 +67,24 @@ swapCols j1 j2 (Matrix r cols rows)
       in Matrix r cols (map swapRow rows)
 
 scaleCol :: Num a => Int -> a -> Matrix a -> Matrix a
-scaleCol j c (Matrix r cols rows) =
-  let scaleR rList =
-        [ if k == j then c * v else v | (k, v) <- zip [0 .. cols - 1] rList ]
-  in Matrix r cols (map scaleR rows)
+scaleCol j c (Matrix r cols rows)
+  | j < 0 || j >= cols = error "scaleCol: index out of bounds"
+  | otherwise =
+      let scaleR rList =
+            [ if k == j then c * v else v | (k, v) <- zip [0 .. cols - 1] rList ]
+      in Matrix r cols (map scaleR rows)
 
 addColMultiple :: Num a => Int -> Int -> a -> Matrix a -> Matrix a
-addColMultiple target source lambda (Matrix r cols rows) =
-  let addR rList =
-        let sVal = rList !! source
-        in [ if k == target then v + lambda * sVal else v
-           | (k, v) <- zip [0 .. cols - 1] rList
-           ]
-  in Matrix r cols (map addR rows)
+addColMultiple target source lambda (Matrix r cols rows)
+  | target < 0 || target >= cols || source < 0 || source >= cols =
+      error "addColMultiple: index out of bounds"
+  | otherwise =
+      let addR rList =
+            let sVal = rList !! source
+            in [ if k == target then v + lambda * sVal else v
+               | (k, v) <- zip [0 .. cols - 1] rList
+               ]
+      in Matrix r cols (map addR rows)
 
 -- | Computes the exact Smith Normal Form of an integer matrix A: U * A * V = D
 -- where D is diagonal, U and V are unimodular, and d_1 | d_2 | ... | d_r.

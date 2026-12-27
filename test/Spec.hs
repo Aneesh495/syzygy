@@ -70,7 +70,7 @@ import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, v
 import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness)
-import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
+import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
@@ -724,6 +724,25 @@ main = do
      swapRows 1 1 matrixForIndexCheck == matrixForIndexCheck &&
      scaleRow 0 2 matrixForIndexCheck == Matrix 2 2 [[2,4],[3,4]] &&
      addRowMultiple 0 1 2 matrixForIndexCheck == Matrix 2 2 [[7,10],[3,4]])
+
+  let emptyRows = matZero 0 2 :: Matrix Integer
+      emptyCols = matZero 2 0 :: Matrix Integer
+      invalidColumnOperations =
+        [ swapCols 2 2 matrixForIndexCheck, swapCols (-1) (-1) matrixForIndexCheck
+        , scaleCol 2 3 matrixForIndexCheck, scaleCol (-1) 3 matrixForIndexCheck
+        , addColMultiple 2 0 1 matrixForIndexCheck, addColMultiple 0 (-1) 1 matrixForIndexCheck
+        , addColMultiple 1 2 0 emptyRows, swapCols 3 3 emptyRows
+        , scaleCol (-1) 4 emptyRows, scaleCol 0 2 emptyCols
+        , addColMultiple 0 0 1 emptyCols ]
+  columnRejections <- mapM rejectsIndex invalidColumnOperations
+  assertTest "Elementary column operations reject invalid axes even on empty shapes"
+    (and columnRejections &&
+     swapCols 1 1 matrixForIndexCheck == matrixForIndexCheck &&
+     swapCols 1 0 matrixForIndexCheck == Matrix 2 2 [[2,1],[4,3]] &&
+     scaleCol 0 2 matrixForIndexCheck == Matrix 2 2 [[2,2],[6,4]] &&
+     addColMultiple 0 1 2 matrixForIndexCheck == Matrix 2 2 [[5,2],[11,4]] &&
+     swapCols 0 1 emptyRows == emptyRows && scaleCol 1 3 emptyRows == emptyRows &&
+     addColMultiple 0 1 2 emptyRows == emptyRows)
 
   let directionSum xs vs = directionalDeriv sum xs vs :: Integer
       mismatches = [([1,2],[3]), ([1],[2,3]), ([],[1]), ([1],[])]
