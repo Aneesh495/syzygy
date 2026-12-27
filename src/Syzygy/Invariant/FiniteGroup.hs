@@ -13,6 +13,7 @@ module Syzygy.Invariant.FiniteGroup
   , isMatrixInvertible
   , CircleColorOrbits(..)
   , circleColorOrbits
+  , permutationFixedPointPolynomial
   ) where
 
 import GHC.Generics (Generic)
@@ -130,3 +131,15 @@ circleColorOrbits n q reflected
         walk seen i
           | i `elem` seen = seen
           | otherwise = walk (i:seen) (p !! i)
+
+-- | Coefficients of the fixed-point enumerator of S_n (ascending powers).
+-- The signed recurrence D_j = j D_(j-1) + (-1)^j counts derangements,
+-- avoiding materialization of the group. The bounded domain is explicit.
+permutationFixedPointPolynomial :: Int -> Maybe [Integer]
+permutationFixedPointPolynomial n
+  | n < 0 || n > 64 = Nothing
+  | otherwise = Just [choose n k * ds !! (n-k) | k <- [0..n]]
+  where
+    ds = scanl (\d j -> toInteger j * d + if even j then 1 else -1) 1 [1..n]
+    fact x = product [1..toInteger x]
+    choose x y = fact x `div` (fact y * fact (x-y))
