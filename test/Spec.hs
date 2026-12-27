@@ -34,6 +34,7 @@ import Syzygy.Core.BigInt
   , isPrime
   , binomial
   , twoPeriodAssignmentCounts
+  , prefixCeilingCount
   , chineseRemainder
   )
 import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pairMoments,
@@ -754,6 +755,20 @@ main = do
      vecAdd goodVector goodVector == Vector 2 [2,4] &&
      vecSub goodVector goodVector == Vector 2 [0,0] &&
      vecZero 0 == (Vector 0 [] :: Vector Integer))
+
+  let signs 0 = [[]]
+      signs n = [x:xs | x <- [-1,1], xs <- signs (n-1)]
+      literalCeiling n endpoint ceiling =
+        toInteger (length [xs | xs <- signs n, sum xs == endpoint,
+                          maximum (scanl (+) 0 xs) <= ceiling])
+  assertTest "Exact prefix ceiling reflection counts match literal symbol strings"
+    (and [prefixCeilingCount n end h == Just (literalCeiling n end h) |
+          n <- [0..10], end <- [-n,-n+2..n], h <- [0..n]] &&
+     prefixCeilingCount 16 0 0 == Just 1430 &&
+     prefixCeilingCount 16 0 8 == Just 12870 &&
+     prefixCeilingCount 4 4 2 == Just 0 &&
+     prefixCeilingCount 2 1 2 == Nothing &&
+     prefixCeilingCount 16 0 maxBound == Just 12870)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
