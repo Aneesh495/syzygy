@@ -31,6 +31,7 @@ module Syzygy.Core.Rational
   , finiteMajorizationProfile
   , subsetMobius
   , subsetZeta
+  , fareySequence
   ) where
 
 import GHC.Generics (Generic)
@@ -340,3 +341,18 @@ subsetMobius = subsetTransform True
 
 subsetZeta :: Int -> [Integer] -> Maybe [Integer]
 subsetZeta = subsetTransform False
+
+
+-- | Sorted reduced rational coordinates in [0,1] with denominator <= n.
+-- Unit cross-determinant neighbors admit a two-state recurrence; no
+-- candidate sorting or reduction is needed after the initial pair.
+fareySequence :: Integer -> Maybe [Rat]
+fareySequence n
+  | n < 1 || n > 256 = Nothing
+  | otherwise = Just (Rat 0 1 : go 0 1 1 n)
+  where
+    go a b c d
+      | c == d = [Rat c d]
+      | otherwise =
+          let k = (n+b) `div` d
+          in Rat c d : go c d (k*c-a) (k*d-b)
