@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial, multisetEqualNeighborPolynomial)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -1233,6 +1233,33 @@ main = do
   assertTest "Durfee rectangle domain rejects unsupported dimensions"
     (durfeeAreaPolynomial 21 1 1 == Nothing && durfeeAreaPolynomial 2 3 3 == Nothing &&
      durfeeAreaPolynomial 0 4 0 == Just [1])
+
+
+  let equalNeighborWords cs
+        | sum cs == 0 = [[]]
+        | otherwise = [i:rest | (i,c) <- zip [0..] cs, c>0,
+                       rest <- equalNeighborWords (take i cs ++ [c-1] ++ drop (i+1) cs)]
+      equalNeighborCount word = length [() | (x,y) <- zip word (drop 1 word), x==y]
+      equalCases = [cs | cs <- sequence (replicate 4 [0..3]), sum cs <= 8]
+      equalLiteral cs = map equalNeighborCount (equalNeighborWords cs)
+      equalHistogram cs = [toInteger (length (filter (==k) (equalLiteral cs))) |
+                          k <- [0..sum (map (max 0 . subtract 1) cs)]]
+  assertTest "Bond inversion equals 52657 literal multiset words over 221 populations"
+    (length equalCases == 221 && sum (map (length . equalLiteral) equalCases) == 52657 &&
+     sum (map (length . equalHistogram) equalCases) == 789 &&
+     all (\cs -> multisetEqualNeighborPolynomial cs == Just (equalHistogram cs)) equalCases &&
+     multisetEqualNeighborPolynomial [] == Just [1] &&
+     multisetEqualNeighborPolynomial [-1] == Nothing &&
+     multisetEqualNeighborPolynomial [25] == Nothing)
+  assertTest "Equal-neighbor marginal means do not determine the zero-neighbor mass"
+    (case (multisetEqualNeighborPolynomial [12,6,6], multisetEqualNeighborPolynomial [10,10,4],
+           multisetEqualNeighborPolynomial [13,6,5]) of
+       (Just a, Just b, Just c) ->
+         head a == 7392 && head b == 74448 && head c == 0 &&
+         sum a == 2498640144 && sum b == 1963217256 &&
+         sum [toInteger k*v | (k,v) <- zip [0..] a] == 8*sum a &&
+         sum [toInteger k*v | (k,v) <- zip [0..] b] == 8*sum b
+       _ -> False)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
