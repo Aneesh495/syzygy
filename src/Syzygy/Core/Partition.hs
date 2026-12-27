@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
 
 import Data.Ratio ((%))
 import Data.List (sort, group, foldl')
@@ -143,3 +143,24 @@ semistandardWeightMoments shape alphabetSize = do
         variance = sum [a*a-b*b | (a,b) <- factors] % 12
         fourthCumulant = negate (sum [a^4-b^4 | (a,b) <- factors]) % 120
     in Just (mass, Just (mean, variance, 3*variance*variance+fourthCumulant))
+
+
+-- | Strict adjacent descent distribution for distinct words of prescribed
+-- multiplicities. Via generalized Worpitzky, its generating polynomial is
+-- (1-z)^(n+1) times the series with coefficient product_i choose(k+c_i,c_i).
+-- Its degree is n-max(c_i): a decreasing run uses each symbol at most once.
+-- This is not the inversion distribution (all ordered pairs).
+multisetDescentPolynomial :: [Int] -> Maybe [Integer]
+multisetDescentPolynomial cs
+  | length cs > 16 || any (\x -> x < 0 || x > 128) cs || sum cs > 128 = Nothing
+  | otherwise = Just [coefficient k | k <- [0..degree]]
+  where
+    n = sum cs
+    degree = n - maximum (0:cs)
+    choose :: Int -> Int -> Integer
+    choose a b
+      | b < 0 || b > a = 0
+      | otherwise = product [toInteger (a-b+1)..toInteger a] `div` product [1..toInteger b]
+    values = [product [choose (k+c) c | c <- cs] | k <- [0..degree]]
+    signs = [(if even j then 1 else -1) * choose (n+1) j | j <- [0..degree]]
+    coefficient k = sum (zipWith (*) (take (k+1) signs) (reverse (take (k+1) values)))
