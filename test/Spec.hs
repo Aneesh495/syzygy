@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -1074,6 +1074,30 @@ main = do
      semistandardTableauCount [1,2] 4 == Nothing &&
      semistandardTableauCount [0] 4 == Nothing &&
      semistandardTableauCount [2] 66 == Nothing)
+
+
+  let literalMoments shape alphabet =
+        let totals = map (toInteger . sum . map (subtract 1) . concat)
+                       (tableauRows alphabet shape [])
+            mass = toInteger (length totals)
+        in if mass == 0 then Just (0, Nothing) else
+          let mean = fromInteger (sum totals) / fromInteger mass
+              centered = map (\x -> fromInteger x-mean) totals
+              moment k = sum (map (^k) centered) / fromInteger mass
+          in Just (mass, Just (mean,moment (2::Int),moment (4::Int)))
+      momentCases = [ (shape,alphabet, semistandardWeightMoments shape alphabet)
+                    | (shape,alphabet) <- tableauCases ]
+  assertTest "Exact hook-content moments agree with 27197 literal weighted tableaux"
+    (length momentCases == 420 &&
+     all (\(shape,alphabet,result) -> result == literalMoments shape alphabet) momentCases &&
+     length [() | (_,_,Just (_,Just (_,v,m4))) <- momentCases, v>0, m4<3*v*v] == 174 &&
+     length [() | (_,_,Just (_,Just (_,v,_))) <- momentCases, v==0] == 22 &&
+     semistandardWeightMoments [2,1] 1 == Just (0, Nothing) &&
+     semistandardWeightMoments [] 0 == Just (1, Just (0,0,0)) &&
+     semistandardWeightMoments [1,2] 4 == Nothing &&
+     case semistandardWeightMoments (replicate 4 10) 13 of
+       Just (18748054569029968, Just (240,690,_)) -> True
+       _ -> False)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
