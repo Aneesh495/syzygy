@@ -81,7 +81,7 @@ import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitR
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
-import Syzygy.Invariant.FiniteGroup (cyclicGroup, CircleColorOrbits(..), circleColorOrbits)
+import Syzygy.Invariant.FiniteGroup (cyclicGroup, CircleColorOrbits(..), circleColorOrbits, permutationFixedPointPolynomial)
 import Syzygy.Invariant.Reynolds (reynoldsOperator, isInvariantPolynomial)
 import Syzygy.Invariant.Molien (molienSeries)
 import Syzygy.Tropical.Semiring
@@ -865,6 +865,19 @@ main = do
      uBoundedSumCoefficient [] 0 == Just 1 &&
      uBoundedSumCoefficient [9] 9 == Nothing &&
      uBoundedSumCoefficient (replicate 13 0) 0 == Nothing)
+
+  let fixedEnumerators n =
+        let counts = map (length . filter id . zipWith (==) [0..n-1]) (permutations [0..n-1])
+        in [toInteger (length (filter (==k) counts)) | k <- [0..n]]
+  assertTest "Fixed-point enumerator agrees with 46234 literal permutations"
+    (all (\n -> permutationFixedPointPolynomial n == Just (fixedEnumerators n)) [0..8] &&
+     case permutationFixedPointPolynomial 20 of
+       Just xs -> head xs == 895014631192902100 &&
+                  xs !! 4 == 37292276299704530 &&
+                  sum xs == 2432902008176640000 &&
+                  permutationFixedPointPolynomial (-1) == Nothing &&
+                  permutationFixedPointPolynomial 65 == Nothing
+       Nothing -> False)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
