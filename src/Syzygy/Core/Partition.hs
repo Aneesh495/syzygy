@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform) where
 
 import Data.List (sort, group, foldl')
 import Data.Array (Array, array, (!))
@@ -79,3 +79,30 @@ narayanaPolynomial n
   where
     fact x = product [1..toInteger x]
     choose x y = fact x `div` (fact y * fact (x-y))
+
+
+-- | Signed number of k-subsets by their overlap parity with an x-subset
+-- of n abstract labels. These are exact Krawtchouk shell coefficients.
+binaryShellCoefficient :: Int -> Int -> Int -> Maybe Integer
+binaryShellCoefficient n x k
+  | n < 0 || n > 64 || x < 0 || x > n || k < 0 || k > n = Nothing
+  | otherwise = Just (shellCoefficient n x k)
+
+shellCoefficient :: Int -> Int -> Int -> Integer
+shellCoefficient n x k = sum
+  [ (if even j then 1 else -1) * choose x j * choose (n-x) (k-j)
+  | j <- [0..k] ]
+  where
+    choose a b
+      | b < 0 || b > a = 0
+      | otherwise = product [toInteger (a-b+1)..toInteger a] `div` product [1..toInteger b]
+
+-- | Radial shell transform on integer weights of a finite abstract set.
+-- Applying the transform twice multiplies all inputs by 2^n, with
+-- n = length(weights)-1. No individual subset population is materialized.
+binaryShellTransform :: [Integer] -> Maybe [Integer]
+binaryShellTransform weights
+  | null weights || length weights > 65 = Nothing
+  | otherwise = Just
+      [sum [w * shellCoefficient n x k | (k,w) <- zip [0..] weights] | x <- [0..n]]
+  where n = length weights - 1
