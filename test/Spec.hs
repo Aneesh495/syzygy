@@ -77,7 +77,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape, uOpenIntervalVariation)
+import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape, uOpenIntervalVariation, uBoundedSumCoefficient)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -852,6 +852,19 @@ main = do
      multisetNecklaceCount [30,30] == Just 1971076362005880 &&
      multisetNecklaceCount [] == Just 1 && multisetNecklaceCount [0,0] == Just 1 &&
      multisetNecklaceCount [61] == Nothing && multisetNecklaceCount [-1,1] == Nothing)
+
+  let capCases = concat [sequence (replicate n [0..3]) | n <- [0..5]]
+      literalSums caps = map sum (sequence (map (\cap -> [0..cap]) caps))
+      checkCaps caps = let sums = literalSums caps
+                       in and [uBoundedSumCoefficient caps k ==
+                               Just (toInteger (length (filter (==k) sums))) |
+                               k <- [-1..sum caps+1]]
+  assertTest "Bounded sum inclusion-exclusion agrees with 1365 literal cap populations"
+    (length capCases == 1365 && all checkCaps capCases &&
+     uBoundedSumCoefficient (replicate 12 8) 48 == Just 12434998005 &&
+     uBoundedSumCoefficient [] 0 == Just 1 &&
+     uBoundedSumCoefficient [9] 9 == Nothing &&
+     uBoundedSumCoefficient (replicate 13 0) 0 == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."
