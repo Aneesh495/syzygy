@@ -40,7 +40,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
   pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
-import Syzygy.Core.Dual (Dual(..), diff, tangent)
+import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
 import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial, DivisibilityProfile(..), divisibilityProfile)
 import Syzygy.Monomial.Sparse
   ( sparseVar
@@ -716,6 +716,15 @@ main = do
      swapRows 1 1 matrixForIndexCheck == matrixForIndexCheck &&
      scaleRow 0 2 matrixForIndexCheck == Matrix 2 2 [[2,4],[3,4]] &&
      addRowMultiple 0 1 2 matrixForIndexCheck == Matrix 2 2 [[7,10],[3,4]])
+
+  let directionSum xs vs = directionalDeriv sum xs vs :: Integer
+      mismatches = [([1,2],[3]), ([1],[2,3]), ([],[1]), ([1],[])]
+  mismatched <- mapM (\(xs,vs) -> try (evaluate (directionSum xs vs)) :: IO (Either ErrorCall Integer)) mismatches
+  assertTest "Directional derivatives reject truncated dimension pairs and retain exact controls"
+    (all (\r -> case r of Left _ -> True; Right _ -> False) mismatched &&
+     and [directionSum [a,b] [c,d] == c+d | a <- [-2..2], b <- [-2..2], c <- [-2..2], d <- [-2..2]] &&
+     directionSum [] [] == 0 &&
+     directionalDeriv (\xs -> product xs) [2,3] [4,5] == (22 :: Integer))
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

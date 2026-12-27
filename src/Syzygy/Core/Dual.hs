@@ -50,8 +50,9 @@ grad f xs =
 
 -- | Computes the directional derivative of a multivariate function along direction v at point xs.
 directionalDeriv :: Num a => ([Dual a] -> Dual a) -> [a] -> [a] -> a
-directionalDeriv f xs vs =
-  tangent (f (zipWith Dual xs vs))
+directionalDeriv f xs vs
+  | length xs /= length vs = error "directionalDeriv: dimensions do not match"
+  | otherwise = tangent (f (zipWith Dual xs vs))
 
 -- | Second-order hyper-dual number:
 -- f + f1*eps1 + f2*eps2 + f12*eps1*eps2 where eps1^2 = eps2^2 = 0.
