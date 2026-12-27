@@ -22,6 +22,7 @@ module Syzygy.Linear.Matrix
   , matVecMul
   , matTranspose
   , matTrace
+  , integerCharacteristicPolynomial
   , subMatrix
   , minorMatrix
   , swapRows
@@ -224,3 +225,23 @@ instance Show a => Show (Matrix a) where
   show (Matrix r cols rows) =
     "Matrix " ++ show r ++ "x" ++ show cols ++ ":\n" ++
     unlines [ "  [" ++ unwords (map show row) ++ "]" | row <- rows ]
+
+
+-- | Coefficients of det(xI-A), descending powers of x, from exact
+-- traces of A^k and Newton's identities. Every division by k is exact
+-- over integer matrices. The bound keeps this educational exact
+-- algorithm distinct from a large-scale numerical eigensolver.
+integerCharacteristicPolynomial :: Matrix Integer -> Maybe [Integer]
+integerCharacteristicPolynomial a
+  | not (validShape a) || n /= matCols a || n > 12 ||
+    any (any (\x -> abs x > 1000000)) (mData a) = Nothing
+  | otherwise = go 1 [1]
+  where
+    n = matRows a
+    traces = map matTrace (take n (tail (iterate (matMul a) (matIdentity n))))
+    go k cs
+      | k > n = Just cs
+      | otherwise =
+        let numerator = negate (sum (zipWith (*) cs (reverse (take k traces))))
+            (c, remainder) = numerator `quotRem` toInteger k
+        in if remainder /= 0 then Nothing else go (k+1) (cs ++ [c])

@@ -67,7 +67,7 @@ import Syzygy.Polynomial.Arithmetic
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
-import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
+import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
@@ -941,6 +941,36 @@ main = do
                  multisetInversionPolynomial [3,3,3,3] == Just
                    [sum [row !! i | row <- t] | i <- [0..54]]
        Nothing -> False))
+
+
+  let graph n mask =
+        let es = [(i,j) | i <- [0..n-1], j <- [i+1..n-1]]
+            edge i j = case lookup (min i j,max i j) (zip es [0..]) of
+              Just k -> if testBit mask k then 1 else 0
+              Nothing -> 0
+        in [[edge i j | j <- [0..n-1]] | i <- [0..n-1]]
+      graphs n = [graph n m | m <- [0..(2^(n*(n-1) `div` 2)-1) :: Int]]
+      directCharacteristic rows =
+        let n = length rows
+            sign p = if even (length [(a,b) | (i,a) <- zip [0..] p, b <- drop (i+1) p, a > b])
+                     then 1 else -1
+            factor cs (i,j) =
+              zipWith (+) (map (*(if i==j then 1 else 0)) cs ++ [0])
+                          (0 : map (* (negate ((rows !! i) !! j))) cs)
+            terms = [foldl factor [sign p] (zip [0..] p) | p <- permutations [0..n-1]]
+        in foldl (zipWith (+)) (replicate (n+1) 0) terms
+      graphSamples = concatMap graphs [0..5]
+      star = graph 5 (15 :: Int)
+      cycle4 = graph 5 (54 :: Int)
+  assertTest "Exact trace characteristic polynomial agrees with 1100 literal graph determinants"
+    (length graphSamples == 1100 &&
+     all (\rows -> integerCharacteristicPolynomial (matFromRows rows) == Just (directCharacteristic rows)) graphSamples &&
+     integerCharacteristicPolynomial (matFromRows star) == Just [1,0,-4,0,0,0] &&
+     integerCharacteristicPolynomial (matFromRows cycle4) == Just [1,0,-4,0,0,0] &&
+     integerCharacteristicPolynomial (matFromRows [[2,3],[4,5]]) == Just [1,-7,-2] &&
+     integerCharacteristicPolynomial (Matrix 1 2 [[1,2]]) == Nothing &&
+     integerCharacteristicPolynomial (Matrix 2 2 [[1,2]]) == Nothing &&
+     integerCharacteristicPolynomial (matIdentity 13) == Nothing)
 
   let malformedDense = [Vector 2 [7], Vector 1 [7,8], Vector (-1) []] :: [Vector Integer]
   badIndexes <- mapM (\v -> try (evaluate (vecIndex v 0)) :: IO (Either ErrorCall Integer)) malformedDense
