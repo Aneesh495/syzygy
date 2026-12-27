@@ -28,7 +28,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
-import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments)
+import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial)
 import Syzygy.Core.BigInt
   ( extendedGCD
   , modPow
@@ -1210,6 +1210,29 @@ main = do
          sum [toInteger singleton*v | ((_,singleton),v) <- cells] ==
            571071346981736966789197213760760
        _ -> False)
+
+
+  let partitionRows 0 _ = [[]]
+      partitionRows remaining maximumPart =
+        [ x:rest | x <- [0..maximumPart], rest <- partitionRows (remaining-1) x ]
+      durfeeSide xs = length [() | (i,x) <- zip [1..] xs, x>=i]
+      boxes = [(r,c,partitionRows r c) | r <- [0..6], c <- [0..6]]
+      conditionalCells = [ (r,c,d,parts) | (r,c,parts) <- boxes, d <- [0..min r c] ]
+      verifyDurfee (r,c,d,parts) =
+        let literal = [sum xs | xs <- parts, durfeeSide xs == d]
+            expected = [toInteger (length (filter (==area) literal)) | area <- [0..r*c]]
+        in durfeeAreaPolynomial r c d == Just expected
+  assertTest "Exact Durfee area coefficients match 3431 literal bounded partitions"
+    (sum [length parts | (_,_,parts) <- boxes] == 3431 &&
+     sum [r*c+1 | (r,c,_,_) <- conditionalCells] == 2128 &&
+     all verifyDurfee conditionalCells &&
+     case durfeeAreaPolynomial 20 20 10 of
+       Just p -> sum p == 34134779536 && p !! 200 == 719541996 &&
+                 sum [toInteger area*v | (area,v) <- zip [0..] p] == 200*sum p
+       _ -> False)
+  assertTest "Durfee rectangle domain rejects unsupported dimensions"
+    (durfeeAreaPolynomial 21 1 1 == Nothing && durfeeAreaPolynomial 2 3 3 == Nothing &&
+     durfeeAreaPolynomial 0 4 0 == Just [1])
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

@@ -1,5 +1,5 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial) where
 
 import Data.Ratio ((%))
 import Data.List (sort, group, foldl')
@@ -188,3 +188,29 @@ multisetDescentInversionTable cs
       , (j,(u,c)) <- zip [0..] (zip used cs), u < c ]
     totals = M.fromListWith (+)
       [((d,i),w) | ((_,_,d,i),w) <- M.toList (iterate advance initial !! n)]
+
+
+-- | Area coefficients of artificial integer partitions inside a rows by
+-- columns rectangle, conditional on the largest square of side d.
+-- Removing that square leaves independent d by (columns-d) and
+-- (rows-d) by d partitions. Gaussian rectangle polynomials count these
+-- via the largest-part recurrence; no floating-point approximation.
+durfeeAreaPolynomial :: Int -> Int -> Int -> Maybe [Integer]
+durfeeAreaPolynomial rows columns d
+  | rows < 0 || rows > 20 || columns < 0 || columns > 20
+      || d < 0 || d > min rows columns = Nothing
+  | otherwise = Just [ M.findWithDefault 0 area terms | area <- [0..rows*columns] ]
+  where
+    left = rectangle d (columns-d)
+    right = rectangle (rows-d) d
+    terms = M.fromListWith (+)
+      [(d*d+i+j, x*y) | (i,x) <- zip [0..] left, (j,y) <- zip [0..] right]
+    rectangle r c = table ! (r,c)
+      where
+        table :: Array (Int,Int) [Integer]
+        table = array ((0,0),(r,c)) [((a,b),value a b) | a <- [0..r], b <- [0..c]]
+        value 0 _ = [1]
+        value _ 0 = [1]
+        value a b = take (a*b+1) $
+          zipWith (+) (table ! (a,b-1) ++ repeat 0)
+                      (replicate b 0 ++ table ! (a-1,b) ++ repeat 0)
