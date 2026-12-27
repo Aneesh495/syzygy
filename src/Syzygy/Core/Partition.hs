@@ -1,6 +1,7 @@
 -- | Exact bounded mathematical partitions via the odd/distinct binary bijection.
-module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount) where
+module Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments) where
 
+import Data.Ratio ((%))
 import Data.List (sort, group, foldl')
 import Data.Array (Array, array, (!))
 
@@ -124,3 +125,21 @@ semistandardTableauCount shape alphabetSize
                     | (i,width) <- zip [0..] shape, j <- [0..width-1]]
           (q,r) = product (map fst factors) `quotRem` product (map snd factors)
       in if r == 0 then Just q else Nothing
+
+
+-- | Population, mean, variance and fourth central moment of the sum of
+-- labels 0..alphabetSize-1 in a uniformly selected tableau. The outer
+-- Nothing denotes invalid input; a zero population has no moments.
+-- Hook-content factors give centered cumulants without enumerating a
+-- tableau or constructing the potentially enormous weight polynomial.
+semistandardWeightMoments :: [Int] -> Int -> Maybe (Integer, Maybe (Rational,Rational,Rational))
+semistandardWeightMoments shape alphabetSize = do
+  mass <- semistandardTableauCount shape alphabetSize
+  if mass == 0 then Just (0, Nothing) else
+    let factors = [(toInteger (alphabetSize+j-i),
+                    toInteger (width-j+length (filter (>j) (drop (i+1) shape))))
+                  | (i,width) <- zip [0..] shape, j <- [0..width-1]]
+        mean = toInteger (sum shape * (alphabetSize-1)) % 2
+        variance = sum [a*a-b*b | (a,b) <- factors] % 12
+        fourthCumulant = negate (sum [a^4-b^4 | (a,b) <- factors]) % 120
+    in Just (mass, Just (mean, variance, 3*variance*variance+fourthCumulant))
