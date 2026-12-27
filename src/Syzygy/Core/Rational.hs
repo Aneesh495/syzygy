@@ -29,6 +29,8 @@ module Syzygy.Core.Rational
   , boundedMomentClasses
   , momentMonicPrefix
   , finiteMajorizationProfile
+  , subsetMobius
+  , subsetZeta
   ) where
 
 import GHC.Generics (Generic)
@@ -315,3 +317,26 @@ finiteMajorizationProfile a b
   | null a || length a /= length b || length a > 32 || sum a /= sum b = Nothing
   | otherwise = Just (zipWith (-) (scanl1 (+) (reverse (sort a)))
                                     (scanl1 (+) (reverse (sort b))))
+
+
+-- | Exact Boolean-lattice transform of a vector indexed by subset masks.
+-- Recursively split the highest bit; lower and upper halves are independent
+-- until one coordinate butterfly. O(n * 2^n) arithmetic operations.
+subsetTransform :: Bool -> Int -> [Integer] -> Maybe [Integer]
+subsetTransform inverse n values
+  | n < 0 || n > 10 || length values /= 2^n = Nothing
+  | otherwise = Just (go n values)
+  where
+    go 0 xs = xs
+    go k xs =
+      let (lo,hi) = splitAt (2^(k-1)) xs
+          a = go (k-1) lo
+          b = go (k-1) hi
+          combine x y = if inverse then y-x else y+x
+      in a ++ zipWith combine a b
+
+subsetMobius :: Int -> [Integer] -> Maybe [Integer]
+subsetMobius = subsetTransform True
+
+subsetZeta :: Int -> [Integer] -> Maybe [Integer]
+subsetZeta = subsetTransform False
