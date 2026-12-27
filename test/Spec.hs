@@ -69,7 +69,7 @@ import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (matFromRows, matVecMul, Matrix(..), matZero, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero)
-import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile)
+import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
@@ -904,6 +904,33 @@ main = do
        Just cs -> sum cs == 6564120420 && cs !! 10 == 1551580888 &&
                   narayanaPolynomial (-1) == Nothing && narayanaPolynomial 65 == Nothing
        Nothing -> False)
+
+
+  let literalDet [] = 1
+      literalDet (row:rs) = sum [x * (if even j then 1 else -1) *
+                                      literalDet [take j r ++ drop (j+1) r | r <- rs]
+                                   | (j,x) <- zip [0..] row]
+      symmetricRows = [[[a,b,c],[b,d,e],[c,e,f]]
+                       | [a,b,c,d,e,f] <- sequence (replicate 6 [-1,0,1])]
+      pairs = [([1,0,-1],[0,1,1]), ([1,1,0],[1,1,0])]
+      checkRankTwo rs (u,v) =
+        let n = length rs
+            literalShift x y = [[rs !! i !! j + x*(u !! i)*(u !! j) + y*(v !! i)*(v !! j)
+                                 | j <- [0..n-1]] | i <- [0..n-1]]
+        in case rankTwoDeterminantWitness (Matrix n n rs) u v of
+             Just (a,b,c,d,w) -> a == literalDet rs &&
+               w == negate (literalDet (zipWith (\r x -> r ++ [x]) rs u ++ [v ++ [0]])) &&
+               b*c-a*d == w*w &&
+               all (\(x,y) -> literalDet (literalShift x y) == a+b*x+c*y+d*x*y)
+                   [(1,0),(0,1),(1,1),(-2,3),(3,-1)]
+             Nothing -> False
+      k5 = Matrix 4 4 [[if i == j then 4 else -1 | j <- [0..3]] | i <- [0..3]]
+  assertTest "Rank-two determinant identity matches 1458 independent symmetric integer cases"
+    (length symmetricRows == 729 && and [checkRankTwo rs pair | rs <- symmetricRows, pair <- pairs] &&
+     rankTwoDeterminantWitness k5 [-1,0,0,0] [0,-1,0,0] == Just (125,50,50,15,25) &&
+     rankTwoDeterminantWitness k5 [-1,0,0,0] [0,1,-1,0] == Just (125,50,50,20,0) &&
+     rankTwoDeterminantWitness (Matrix 0 0 []) [] [] == Just (1,0,0,0,0) &&
+     rankTwoDeterminantWitness (Matrix 2 2 [[1,2],[0,1]]) [1,0] [0,1] == Nothing)
 
   putStrLn "\n========================================================================"
   putStrLn "SUCCESS: All discovered mathematical assertions passed."

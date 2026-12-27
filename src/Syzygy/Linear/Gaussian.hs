@@ -13,6 +13,7 @@ module Syzygy.Linear.Gaussian
   , RankMinorWitness(..)
   , MinorRankProfile(..)
   , minorRankProfile
+  , rankTwoDeterminantWitness
   ) where
 
 import Syzygy.Linear.Matrix
@@ -259,3 +260,26 @@ minorRankProfile mat
     choices 0 _ = [[]]
     choices _ [] = []
     choices k (x:xs) = map (x:) (choices (k-1) xs) ++ choices k xs
+
+
+-- | For a finite symmetric integer A and column vectors u,v, the determinant
+-- of A + x*u*u^T + y*v*v^T equals a + b*x + c*y + d*x*y.
+-- The returned signed bordered determinant w witnesses b*c-a*d = w^2.
+-- No invertibility or positive definiteness assumption is required.
+rankTwoDeterminantWitness :: Matrix Integer -> [Integer] -> [Integer]
+                          -> Maybe (Integer,Integer,Integer,Integer,Integer)
+rankTwoDeterminantWitness (Matrix n m rows) u v
+  | n < 0 || n > 8 || n /= m || length rows /= n ||
+    any ((/=n) . length) rows || length u /= n || length v /= n = Nothing
+  | or [rows !! i !! j /= rows !! j !! i | i <- [0..n-1], j <- [0..n-1]] = Nothing
+  | otherwise = Just (a,b,c,d,w)
+  where
+    det rs = bareissDeterminant (Matrix n n rs)
+    shifted x y = [[rows !! i !! j + x*(u !! i)*(u !! j) + y*(v !! i)*(v !! j)
+                    | j <- [0..n-1]] | i <- [0..n-1]]
+    a = det rows
+    b = det (shifted 1 0) - a
+    c = det (shifted 0 1) - a
+    d = det (shifted 1 1) - a - b - c
+    w = negate (bareissDeterminant (Matrix (n+1) (n+1)
+         (zipWith (\row x -> row ++ [x]) rows u ++ [v ++ [0]])))
