@@ -203,22 +203,22 @@ smatMulVec (SparseMat r c rowMap) v
 
 -- | Sparse matrix multiplication: A * B.
 smatMul :: forall a. (Eq a, Num a) => SparseMat a -> SparseMat a -> SparseMat a
-smatMul (SparseMat r1 c1 m1) b@(SparseMat r2 c2 _)
+smatMul (SparseMat r1 c1 m1) (SparseMat r2 c2 m2)
   | c1 /= r2 = error "smatMul: inner dimensions mismatch"
   | otherwise =
-      let bCols = [ SparseVector r2 (extractCol j) | j <- [0 .. c2 - 1] ]
-          extractCol j = Map.fromList [ (i, smatGet b i j)
-                                      | i <- [0 .. r2 - 1]
-                                      , smatGet b i j /= 0
-                                      ]
-          multiplyRow svec =
-            let rowEntries = [ (j, svecDot svec (bCols !! j))
-                             | j <- [0 .. c2 - 1]
-                             , svecDot svec (bCols !! j) /= 0
-                             ]
-            in svecFromList c2 rowEntries
-          newRowMap = Map.filter (\sv -> not (Map.null (svEntries sv)))
-                                 (Map.map multiplyRow m1)
+      let multiplyRow sv =
+            let addRight acc k leftValue
+                  | k < 0 || k >= r2 = acc
+                  | otherwise = case Map.lookup k m2 of
+                      Nothing -> acc
+                      Just rightRow ->
+                        Map.foldlWithKey' (addTerm leftValue) acc (svEntries rightRow)
+                addTerm leftValue acc j rightValue
+                  | j < 0 || j >= c2 || rightValue == 0 = acc
+                  | otherwise = Map.alter (\old -> Just $! maybe 0 id old + leftValue * rightValue) j acc
+                entries = Map.foldlWithKey' addRight Map.empty (svEntries sv)
+            in SparseVector c2 (Map.filter (/= 0) entries)
+          newRowMap = Map.filter (not . Map.null . svEntries) (Map.map multiplyRow m1)
       in SparseMat r1 c2 newRowMap
 
 -- | Elementary row elimination: targetRow <- targetRow - lambda * pivotRow.

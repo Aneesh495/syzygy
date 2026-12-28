@@ -78,4 +78,4 @@ jobs:
         run: python3 python/verify_systems.py
       - name: Run native Haskell tests
         if: ${{ always() && steps.solver-build.outcome == 'success' }}
-        run: cabal test syzygy-test
+        run: cabal test syzygy-test --test-show-details=direct

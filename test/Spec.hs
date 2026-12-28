@@ -23,6 +23,7 @@ Comprehensive verification suite covering:
 -}
 module Main (main) where
 
+import System.CPUTime (getCPUTime)
 import System.Exit (exitFailure, exitSuccess)
 import Control.Exception (ErrorCall, evaluate, try)
 import Data.List (permutations, nub, sort, subsequences, group)
@@ -69,7 +70,7 @@ import Syzygy.Polynomial.Arithmetic
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
-import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR)
+import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
@@ -387,6 +388,30 @@ main = do
           in smatToCOO actual == COO 2 2 expected &&
              and [smatGet actual i j == direct i j | i <- [0..1], j <- [0..1]]
          | entries <- sequence (replicate 3 [(i,j,v) | i <- [-1..2], j <- [0..1], v <- [0,1,2::Integer]])])
+  let sparseLiteral r inner c a b =
+        smatFromCOO (COO r c [(i,j,sum [smatGet a i k * smatGet b k j | k <- [0..inner-1]])
+                              | i <- [0..r-1], j <- [0..c-1]])
+      smallPattern n m salt = smatFromCOO (COO n m
+        [(i,j,toInteger ((i*7+j*11+salt) `mod` 7)-3)
+          | i <- [0..n-1], j <- [0..m-1], (i*13+j*17+salt) `mod` 4 == 0])
+  assertTest "Sparse row multiplication agrees with 216 literal rectangular products"
+    (and [let a = smallPattern r k salt
+              b = smallPattern k c (salt+7)
+          in smatMul a b == sparseLiteral r k c a b
+         | r <- [0..5], k <- [0..5], c <- [0..5], let salt = r*19+k*7+c])
+  assertTest "Sparse product removes modular cancellations in Word8"
+    (smatMul (smatFromCOO (COO 1 2 [(0,0,128::Word8),(0,1,128)]))
+             (smatFromCOO (COO 2 1 [(0,0,1),(1,0,1)])) == smatZero 1 1)
+  let size = 256
+      left = smatFromCOO (COO size size [(i,i,2::Integer) | i <- [0..size-1]])
+      right = smatFromCOO (COO size size
+        (concat [[(i,i,3::Integer),(i,(i+1) `mod` size,-1)] | i <- [0..size-1]]))
+      expected = [(i,j,2*v) | (i,j,v) <- cooEntries (smatToCOO right)]
+  startSparse <- getCPUTime
+  let actualSparse = cooEntries (smatToCOO (smatMul left right))
+  assertTest "Sparse 256-row product preserves every signed entry" (actualSparse == expected)
+  stopSparse <- getCPUTime
+  putStrLn ("Sparse matrix work: 65536 prior column grid probes; 512 support products; current CPU ps=" ++ show (stopSparse-startSparse))
   assertTest "Sparse matrix finite ring scaling removes fully zero rows"
     (smatScale (2::Word8) (smatFromCOO (COO 2 2 [(0,0,128),(1,1,128)])) == smatZero 2 2 &&
      smatToCOO (smatScale (2::Word8) (smatFromCOO (COO 2 2 [(0,0,128),(1,1,3)]))) == COO 2 2 [(1,1,6)])
