@@ -26,6 +26,7 @@ module Main (main) where
 import System.CPUTime (getCPUTime)
 import System.Exit (exitFailure, exitSuccess)
 import Control.Exception (ErrorCall, evaluate, try)
+import qualified Data.Map.Strict as Map
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
 import Data.Bits ((.&.), popCount, testBit)
@@ -68,7 +69,7 @@ import Syzygy.Polynomial.Arithmetic
   , polyDerivative
   )
 import Syzygy.Polynomial.Parser (parsePolyDefault)
-import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale)
+import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale, SparseVector(..), svecIndex, svecZero, svecAdd, svecDot)
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
@@ -1039,6 +1040,25 @@ main = do
           svecToDense (denseToSparse (vecFromList [a,b])) == vecFromList [a,b] |
           a <- [-5..5], b <- [-5..5]] &&
      svecToList (denseToSparse (vecFromList [] :: Vector Integer)) == [])
+
+  let malformedSparse = [SparseVector 2 (Map.fromList [(-1,7)]),
+                         SparseVector 2 (Map.fromList [(2,7)]),
+                         SparseVector (-1) Map.empty] :: [SparseVector Integer]
+      goodSparse = svecFromList 2 [(0,3::Integer),(1,4)]
+  badSparseDots <- mapM (\v -> try (evaluate (svecDot v v)) :: IO (Either ErrorCall Integer)) malformedSparse
+  badSparseReads <- mapM (\v -> try (evaluate (svecIndex v 0)) :: IO (Either ErrorCall Integer)) malformedSparse
+  badSparseAdds <- mapM (\v -> try (evaluate (svecAdd v v)) :: IO (Either ErrorCall (SparseVector Integer))) malformedSparse
+  badSparseScales <- mapM (\v -> try (evaluate (svecScale 0 v)) :: IO (Either ErrorCall (SparseVector Integer))) malformedSparse
+  badSparseDense <- mapM (\v -> try (evaluate (svecToDense v)) :: IO (Either ErrorCall (Vector Integer))) malformedSparse
+  badSparseZero <- try (evaluate (svecZero (-1))) :: IO (Either ErrorCall (SparseVector Integer))
+  badSparseConstruct <- try (evaluate (svecFromList (-1) [])) :: IO (Either ErrorCall (SparseVector Integer))
+  assertTest "Sparse vector operations reject out-of-dimension public entries"
+    (all isRejected badSparseDots && all isRejected badSparseReads &&
+     all isRejected badSparseAdds && all isRejected badSparseScales &&
+     all isRejected badSparseDense && isRejected badSparseZero && isRejected badSparseConstruct &&
+     svecDot goodSparse goodSparse == 25 &&
+     svecToDense (svecAdd goodSparse goodSparse) == vecFromList [6,8] &&
+     svecToDense (svecScale 0 goodSparse) == vecFromList [0,0])
 
 
   let rotationsOf [] = [[]]

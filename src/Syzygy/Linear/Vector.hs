@@ -92,11 +92,19 @@ data SparseVector a = SparseVector
 
 -- | Constructs a sparse vector from an association list [(index, value)].
 svecFromList :: (Eq a, Num a) => Int -> [(Int, a)] -> SparseVector a
-svecFromList d entries =
-  let valid = filter (\(idx, _) -> idx >= 0 && idx < d) entries
-      -- Map.fromList keeps the last value. Filter zero after resolving
-      -- duplicate indices, so a final explicit zero removes an earlier value.
-  in SparseVector d (Map.filter (/= 0) (Map.fromList valid))
+svecFromList d entries
+  | d < 0 = error "svecFromList: negative dimension"
+  | otherwise =
+      let valid = filter (\(idx, _) -> idx >= 0 && idx < d) entries
+          -- Map.fromList keeps the last value. Filter zero after resolving
+          -- duplicate indices, so a final explicit zero removes an earlier value.
+      in SparseVector d (Map.filter (/= 0) (Map.fromList valid))
+
+-- Public record constructors can bypass the fixed-dimension invariant.
+-- Extremal key checks avoid traversing every stored element.
+validSparse :: SparseVector a -> Bool
+validSparse (SparseVector d m) =
+  d >= 0 && (Map.null m || (fst (Map.findMin m) >= 0 && fst (Map.findMax m) < d))
 
 -- | Converts a sparse vector to an association list of non-zero entries.
 svecToList :: SparseVector a -> [(Int, a)]
@@ -108,17 +116,21 @@ svecDim (SparseVector d _) = d
 
 -- | 0-indexed element lookup in sparse vector. Returns 0 for missing indices.
 svecIndex :: Num a => SparseVector a -> Int -> a
-svecIndex (SparseVector d m) i
+svecIndex sv@(SparseVector d m) i
+  | not (validSparse sv) = error "svecIndex: inconsistent dimension"
   | i < 0 || i >= d = error "svecIndex: index out of bounds"
   | otherwise       = Map.findWithDefault 0 i m
 
 -- | Zero sparse vector of dimension d.
 svecZero :: Int -> SparseVector a
-svecZero d = SparseVector d Map.empty
+svecZero d
+  | d < 0 = error "svecZero: negative dimension"
+  | otherwise = SparseVector d Map.empty
 
 -- | Sparse vector addition.
 svecAdd :: (Eq a, Num a) => SparseVector a -> SparseVector a -> SparseVector a
-svecAdd (SparseVector d1 m1) (SparseVector d2 m2)
+svecAdd a@(SparseVector d1 m1) b@(SparseVector d2 m2)
+  | not (validSparse a && validSparse b) = error "svecAdd: inconsistent dimension"
   | d1 /= d2  = error "svecAdd: dimensions do not match"
   | otherwise =
       let sumMap = Map.filter (/= 0) (Map.unionWith (+) m1 m2)
@@ -126,14 +138,17 @@ svecAdd (SparseVector d1 m1) (SparseVector d2 m2)
 
 -- | Sparse vector scalar scaling.
 svecScale :: (Eq a, Num a) => a -> SparseVector a -> SparseVector a
-svecScale 0 (SparseVector d _) = SparseVector d Map.empty
-svecScale c (SparseVector d m) =
-  let scaled = Map.filter (/= 0) (Map.map (c *) m)
-  in SparseVector d scaled
+svecScale c sv@(SparseVector d m)
+  | not (validSparse sv) = error "svecScale: inconsistent dimension"
+  | c == 0 = SparseVector d Map.empty
+  | otherwise =
+      let scaled = Map.filter (/= 0) (Map.map (c *) m)
+      in SparseVector d scaled
 
 -- | Sparse vector dot product.
 svecDot :: Num a => SparseVector a -> SparseVector a -> a
-svecDot (SparseVector d1 m1) (SparseVector d2 m2)
+svecDot a@(SparseVector d1 m1) b@(SparseVector d2 m2)
+  | not (validSparse a && validSparse b) = error "svecDot: inconsistent dimension"
   | d1 /= d2  = error "svecDot: dimensions do not match"
   | otherwise =
       let isect = Map.intersectionWith (*) m1 m2
@@ -141,8 +156,9 @@ svecDot (SparseVector d1 m1) (SparseVector d2 m2)
 
 -- | Converts a sparse vector to a dense vector.
 svecToDense :: Num a => SparseVector a -> Vector a
-svecToDense sv@(SparseVector d _) =
-  Vector d [ svecIndex sv i | i <- [0 .. d - 1] ]
+svecToDense sv@(SparseVector d m)
+  | not (validSparse sv) = error "svecToDense: inconsistent dimension"
+  | otherwise = Vector d [ Map.findWithDefault 0 i m | i <- [0 .. d - 1] ]
 
 -- | Converts a dense vector to a sparse vector.
 denseToSparse :: (Eq a, Num a) => Vector a -> SparseVector a
