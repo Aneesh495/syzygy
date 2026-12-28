@@ -110,7 +110,7 @@ instance Num a => Num (Dual a) where
 instance Fractional a => Fractional (Dual a) where
   fromRational r = Dual (fromRational r) 0
   (Dual p1 t1) / (Dual p2 t2) =
-    Dual (p1 / p2) ((t1 * p2 - p1 * t2) / (p2 * p2))
+    let q = p1 / p2 in Dual q ((t1 - q * t2) / p2)
   recip (Dual p t) =
     -- Divide in two stages so squaring the primal does not overflow or
     -- underflow before a representable derivative can be computed.
@@ -161,19 +161,13 @@ instance Fractional a => Fractional (HyperDual a) where
   fromRational r = HyperDual (fromRational r) 0 0 0
 
   (HyperDual a0 a1 a2 a12) / (HyperDual b0 b1 b2 b12) =
-    let invB0 = 1 / b0
-        invB02 = invB0 * invB0
-        c0 = a0 * invB0
-        c1 = (a1 * b0 - a0 * b1) * invB02
-        c2 = (a2 * b0 - a0 * b2) * invB02
-        c12 = (a12 * b0 - a0 * b12 - a1 * b2 - a2 * b1 + 2 * a0 * b1 * b2 * invB0) * invB02
+    -- Recover coefficients from a = b*c in increasing dual degree.
+    -- Avoid squared reciprocal and unscaled pair products that can overflow
+    -- even when the quotient and all mixed coefficients are representable.
+    let c0 = a0 / b0
+        c1 = (a1 - c0*b1) / b0
+        c2 = (a2 - c0*b2) / b0
+        c12 = (a12 - c0*b12 - c1*b2 - c2*b1) / b0
     in HyperDual c0 c1 c2 c12
 
-  recip (HyperDual b0 b1 b2 b12) =
-    let invB0 = 1 / b0
-        invB02 = invB0 * invB0
-        c0 = invB0
-        c1 = -b1 * invB02
-        c2 = -b2 * invB02
-        c12 = (-b12 + 2 * b1 * b2 * invB0) * invB02
-    in HyperDual c0 c1 c2 c12
+  recip x = 1 / x
