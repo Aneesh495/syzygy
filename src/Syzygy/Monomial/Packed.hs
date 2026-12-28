@@ -38,17 +38,15 @@ packedZero = PackedMonomial 0
 
 -- | Packs an exponent list of length <= 7 into a 64-bit word.
 packMonomial :: [Int] -> PackedMonomial
-packMonomial exps =
-  let padded = take 7 (exps ++ repeat 0)
-      deg = sum padded
-      degWord = fromIntegral (deg .&. 0xFF) :: Word64
-      packVar (idx, val) =
-        let w = fromIntegral (val .&. 0xFF) :: Word64
-            shiftBits = (6 - idx) * 8
-        in w `shiftL` shiftBits
-      varWords = foldl (.|.) 0 (map packVar (zip [0 :: Int .. 6] padded))
-      totalWord = (degWord `shiftL` 56) .|. varWords
-  in PackedMonomial totalWord
+packMonomial exps
+  | length exps > 7 || any (< 0) exps || any (> 255) exps || sum (map toInteger exps) > 255 =
+      error "packMonomial: exponents or total degree exceed packed representation"
+  | otherwise =
+      let padded = take 7 (exps ++ repeat 0)
+          degWord = fromIntegral (sum padded) :: Word64
+          packVar (idx, val) = (fromIntegral val :: Word64) `shiftL` ((6 - idx) * 8)
+          varWords = foldl (.|.) 0 (map packVar (zip [0 :: Int .. 6] padded))
+      in PackedMonomial ((degWord `shiftL` 56) .|. varWords)
 
 -- | Unpacks a PackedMonomial back to an exponent list of length n (n <= 7).
 unpackMonomial :: Int -> PackedMonomial -> [Int]
@@ -67,73 +65,36 @@ packedDegree (PackedMonomial w) =
 
 -- | Multiplies two packed monomials: adds total degree and component exponents.
 packedMul :: PackedMonomial -> PackedMonomial -> PackedMonomial
-packedMul (PackedMonomial w1) (PackedMonomial w2) =
-  -- Since degrees and exponents fit in 8-bit fields without carry into adjacent fields,
-  -- packed addition can be performed directly on unpacked components or masked additions.
-  let deg1 = (w1 `shiftR` 56) .&. 0xFF
-      deg2 = (w2 `shiftR` 56) .&. 0xFF
-      degSum = min 255 (deg1 + deg2) `shiftL` 56
-      addByte shiftBits =
-        let b1 = (w1 `shiftR` shiftBits) .&. 0xFF
-            b2 = (w2 `shiftR` shiftBits) .&. 0xFF
-        in min 255 (b1 + b2) `shiftL` shiftBits
-      varsSum = foldl (.|.) 0 [ addByte (s * 8) | s <- [0 .. 6] ]
-  in PackedMonomial (degSum .|. varsSum)
+packedMul u v = packMonomial (zipWith (+) (checkedExponents u) (checkedExponents v))
+
+-- | Validate the cached degree before algebraic operations on the public constructor.
+checkedExponents :: PackedMonomial -> [Int]
+checkedExponents value =
+  let exps = unpackMonomial 7 value
+  in if sum exps == packedDegree value
+     then exps
+     else error "PackedMonomial: inconsistent cached total degree"
 
 -- | Tests if monomial u divides monomial v.
 -- u divides v iff for all variables x_i, exp(u, x_i) <= exp(v, x_i).
 packedDivides :: PackedMonomial -> PackedMonomial -> Bool
-packedDivides (PackedMonomial w1) (PackedMonomial w2) =
-  let deg1 = (w1 `shiftR` 56) .&. 0xFF
-      deg2 = (w2 `shiftR` 56) .&. 0xFF
-  in if deg1 > deg2
-     then False
-     else all checkByte [0 .. 6]
-  where
-    checkByte s =
-      let shiftBits = s * 8
-          b1 = (w1 `shiftR` shiftBits) .&. 0xFF
-          b2 = (w2 `shiftR` shiftBits) .&. 0xFF
-      in b1 <= b2
+packedDivides u v = and (zipWith (<=) (checkedExponents u) (checkedExponents v))
 
 -- | Exact quotient of v / u when u divides v.
 packedDiv :: PackedMonomial -> PackedMonomial -> PackedMonomial
-packedDiv (PackedMonomial wU) (PackedMonomial wV) =
-  let degU = (wU `shiftR` 56) .&. 0xFF
-      degV = (wV `shiftR` 56) .&. 0xFF
-      degDiff = (degV - degU) `shiftL` 56
-      subByte shiftBits =
-        let bU = (wU `shiftR` shiftBits) .&. 0xFF
-            bV = (wV `shiftR` shiftBits) .&. 0xFF
-        in (bV - bU) `shiftL` shiftBits
-      varsDiff = foldl (.|.) 0 [ subByte (s * 8) | s <- [0 .. 6] ]
-  in PackedMonomial (degDiff .|. varsDiff)
+packedDiv u v
+  | packedDivides u v = packMonomial (zipWith (-) (checkedExponents v) (checkedExponents u))
+  | otherwise = error "packedDiv: divisor does not divide dividend"
 
 -- | Computes the least common multiple (LCM) of two packed monomials:
 -- component-wise maximum of exponents.
 packedLCM :: PackedMonomial -> PackedMonomial -> PackedMonomial
-packedLCM (PackedMonomial w1) (PackedMonomial w2) =
-  let maxByte shiftBits =
-        let b1 = (w1 `shiftR` shiftBits) .&. 0xFF
-            b2 = (w2 `shiftR` shiftBits) .&. 0xFF
-        in max b1 b2
-      bytes = [ maxByte (s * 8) | s <- [0 .. 6] ]
-      newDeg = sum bytes `shiftL` 56
-      newVars = foldl (.|.) 0 [ b `shiftL` (s * 8) | (s, b) <- zip [0 .. 6] bytes ]
-  in PackedMonomial (newDeg .|. newVars)
+packedLCM u v = packMonomial (zipWith max (checkedExponents u) (checkedExponents v))
 
 -- | Computes the greatest common divisor (GCD) of two packed monomials:
 -- component-wise minimum of exponents.
 packedGCD :: PackedMonomial -> PackedMonomial -> PackedMonomial
-packedGCD (PackedMonomial w1) (PackedMonomial w2) =
-  let minByte shiftBits =
-        let b1 = (w1 `shiftR` shiftBits) .&. 0xFF
-            b2 = (w2 `shiftR` shiftBits) .&. 0xFF
-        in min b1 b2
-      bytes = [ minByte (s * 8) | s <- [0 .. 6] ]
-      newDeg = sum bytes `shiftL` 56
-      newVars = foldl (.|.) 0 [ b `shiftL` (s * 8) | (s, b) <- zip [0 .. 6] bytes ]
-  in PackedMonomial (newDeg .|. newVars)
+packedGCD u v = packMonomial (zipWith min (checkedExponents u) (checkedExponents v))
 
 -- | Tests if two monomials are coprime: gcd(u, v) == 1.
 -- Gebauer-Moller Criterion 1 states that S(f, g) reduces to 0 without division if LM(f) and LM(g) are coprime!
