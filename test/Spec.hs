@@ -44,7 +44,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
   pairCenteredCovariance, pairDifferenceVariance, fixedCardinalityJointCounts, boundedMomentClasses, momentMonicPrefix, finiteMajorizationProfile, subsetMobius, subsetZeta, fareySequence, occupancySingletonCounts)
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
-import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
+import Syzygy.Core.Dual (Dual(..), HyperDual(..), diff, tangent, directionalDeriv)
 import Syzygy.Monomial.Packed (PackedMonomial(..), packMonomial, unpackMonomial, packedDegree, packedMul, packedDiv, packedDivides, packedLCM, packedGCD, packedCoprime)
 import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial, DivisibilityProfile(..), divisibilityProfile)
 import Syzygy.Monomial.Sparse
@@ -431,6 +431,18 @@ main = do
          , scaledReciprocal 1e-200 1e-308 (-1e92)
          , scaledReciprocal (-1e200) 1e308 (-1e-92)
          , scaledReciprocal (-1e-200) (-1e-308) 1e92 ])
+  let quotientAt exponent =
+        let scale = scaleFloat exponent (1.0 :: Double)
+            first = Dual (3*scale) scale / Dual (2*scale) (-scale)
+            second = HyperDual (3*scale) scale 0 0 / HyperDual (2*scale) (-scale) scale 0
+            reciprocal = recip (HyperDual (2*scale) (-scale) scale 0)
+        in first == Dual 1.5 1.25 &&
+           second == HyperDual 1.5 1.25 (-0.75) (-1) &&
+           reciprocal == HyperDual (0.5/scale) (0.25/scale) (-0.25/scale) (-0.25/scale)
+  assertTest "Dual and hyper-dual quotient scale invariance without squared denominators"
+    (all quotientAt [0,700,-700] &&
+     (HyperDual (rat 3 1) 1 0 0 / HyperDual (rat 2 1) (-1) 1 0)
+       == HyperDual (rat 3 2) (rat 5 4) (rat (-3) 4) (-1))
   assertTest "Dual rational reciprocal remains exact"
     (tangent (recip (Dual (rat 3 1) (rat 7 1))) == rat (-7) 9)
 
