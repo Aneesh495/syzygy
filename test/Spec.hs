@@ -45,6 +45,7 @@ import Syzygy.Core.Rational (rat, denominator, approximate, toDecimalString, pai
 import Syzygy.Core.FiniteField (ff, ffValue, ffRecip)
 import Syzygy.Core.Interval (Interval(..), interval, intervalUnionComponents, intervalUnionWidth, inInterval)
 import Syzygy.Core.Dual (Dual(..), diff, tangent, directionalDeriv)
+import Syzygy.Monomial.Packed (PackedMonomial(..), packMonomial, unpackMonomial, packedDegree, packedMul, packedDiv, packedDivides, packedLCM, packedGCD, packedCoprime)
 import Syzygy.Monomial.Order (MonomialOrder(..), compareMonomial, DivisibilityProfile(..), divisibilityProfile)
 import Syzygy.Monomial.Sparse
   ( sparseVar
@@ -125,6 +126,24 @@ main = do
   putStrLn "========================================================================"
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
+
+  -- Packed monomials only represent total degree <= 255 in seven bytes.
+  let invalidPacked = [packMonomial [-1], packMonomial [256],
+        packMonomial [128,128], packMonomial (replicate 8 1),
+        packedMul (packMonomial [255]) (packMonomial [1]),
+        packedLCM (packMonomial [200,0]) (packMonomial [0,200]),
+        packedDiv (packMonomial [2]) (packMonomial [1])]
+  invalidResults <- mapM (\value -> try (evaluate value) :: IO (Either ErrorCall PackedMonomial)) invalidPacked
+  assertTest "Packed monomials reject unrepresentable values instead of wrapping or saturating"
+    (all (\result -> case result of Left _ -> True; Right _ -> False) invalidResults)
+  let aPacked = packMonomial [127,128]
+      bPacked = packMonomial [126,128]
+      cPacked = packMonomial [1]
+  assertTest "Packed boundary arithmetic retains exact degree and divisibility"
+    (unpackMonomial 2 aPacked == [127,128] && packedDegree aPacked == 255 &&
+     packedMul bPacked cPacked == aPacked && packedDivides bPacked aPacked &&
+     packedDiv bPacked aPacked == cPacked && packedLCM aPacked bPacked == aPacked &&
+     packedGCD aPacked bPacked == bPacked && not (packedCoprime aPacked bPacked))
 
   -- Independent literal enumeration of the two finite partition families.
   let oddParts 0 _ = [[]]
