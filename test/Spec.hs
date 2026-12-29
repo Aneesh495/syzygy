@@ -76,7 +76,7 @@ import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, v
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
-import Syzygy.Linear.SmithNormalForm (smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
+import Syzygy.Linear.SmithNormalForm (SNF(..), smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
@@ -590,6 +590,33 @@ main = do
   let integerMat = Matrix 2 2 [ [2, 4], [4, 8] ]
       snfRes = smithNormalForm integerMat
   assertTest "Smith Normal Form diagonalization" (verifySNF integerMat snfRes)
+
+  -- A certificate must assert the canonical form, not merely a product.
+  let ident2 = matIdentity 2 :: Matrix Integer
+      nondiagonal = Matrix 2 2 [[1,1],[0,2]]
+      zeroLeading = Matrix 2 2 [[0,0],[0,2]]
+      negative = Matrix 2 2 [[-1,0],[0,2]]
+      nondividing = Matrix 2 2 [[2,0],[0,3]]
+      scaled = Matrix 2 2 [[2,0],[0,2]]
+      originalOne = matIdentity 2 :: Matrix Integer
+      malformed = Matrix 2 2 [[1,0]]
+      falseWitnesses =
+        [ (nondiagonal, SNF nondiagonal ident2 ident2)
+        , (zeroLeading, SNF zeroLeading ident2 ident2)
+        , (negative, SNF negative ident2 ident2)
+        , (nondividing, SNF nondividing ident2 ident2)
+        , (originalOne, SNF scaled scaled ident2)
+        , (originalOne, SNF scaled ident2 scaled)
+        , (originalOne, SNF ident2 (Matrix 1 2 [[1,0]]) ident2)
+        , (originalOne, SNF ident2 malformed ident2)
+        , (malformed, SNF ident2 ident2 ident2)
+        ]
+  assertTest "Smith verifier rejects nondiagonal certificates" (not (verifySNF nondiagonal (SNF nondiagonal ident2 ident2)))
+  assertTest "Smith verifier rejects noncanonical, nonunimodular and malformed certificates"
+    (all (not . uncurry verifySNF) falseWitnesses)
+  assertTest "Smith verifier accepts signed unimodular and empty rectangular witnesses"
+    (verifySNF negative (SNF (Matrix 2 2 [[1,0],[0,2]]) (Matrix 2 2 [[-1,0],[0,1]]) ident2) &&
+     verifySNF (Matrix 0 3 []) (SNF (Matrix 0 3 []) (matIdentity 0) (matIdentity 3)))
 
   -- Group 5: Groebner Bases (Buchberger, F4, F5)
   putStrLn "\n--- [Group 5/10] Groebner Bases & Elimination ---"
