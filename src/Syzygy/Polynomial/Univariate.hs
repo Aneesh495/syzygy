@@ -189,18 +189,24 @@ uSubresultantPRS p1 p2
     prem lc delta (UnivariatePoly cs) =
       UnivariatePoly (map (* (lc ^ (delta + 1))) cs)
 
--- | Resultant of two polynomials Res(f, g) via the subresultant PRS.
+-- | Resultant via exact Euclidean remainders. If f = q*g + r,
+-- Res(g,f) = lc(g)^(deg(f)-deg(r)) * Res(g,r). Swapping
+-- the arguments contributes (-1)^(deg(f)*deg(g)).
 uResultant :: (Eq c, Fractional c) => UnivariatePoly c -> UnivariatePoly c -> c
 uResultant f g
   | uIsZero f || uIsZero g = 0
-  | uDegree f == 0 = uLead f ^ toInteger (uDegree g)
-  | uDegree g == 0 = uLead g ^ toInteger (uDegree f)
+  | m == 0 = uLead f ^ toInteger n
+  | n == 0 = uLead g ^ toInteger m
+  | m < n = sign * uResultant g f
   | otherwise =
-      let prs = uSubresultantPRS f g
-          lastPoly = last prs
-      in if uDegree lastPoly > 0
-         then 0  -- Shared factor exists, resultant is zero!
-         else uLead lastPoly
+      let (_, r) = uQuotRem f g
+      in if uIsZero r
+         then 0
+         else sign * (uLead g ^ toInteger (m - uDegree r)) * uResultant g r
+  where
+    m = uDegree f
+    n = uDegree g
+    sign = if odd m && odd n then -1 else 1
 
 -- | Discriminant of a univariate polynomial:
 -- Disc(f) = (-1)^(n*(n-1)/2) * (1 / a_n) * Res(f, f').
