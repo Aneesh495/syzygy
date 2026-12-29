@@ -67,7 +67,10 @@ import Syzygy.Polynomial.Arithmetic
   , scalePoly
   , powPoly
   , polyDerivative
+  , evalPoly
+  , evalPoly3Jet
   )
+import Syzygy.UI.VarietyVisualizer (taubinDistance3D)
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale, SparseVector(..), svecIndex, svecZero, svecAdd, svecDot)
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
@@ -538,6 +541,36 @@ main = do
   assertTest "Polynomial addition" (not (isZeroPoly pSum))
   assertTest "Polynomial multiplication" (pProd == Poly [Term (rat 1 1) (sparseVar 0 1 `sparseMul` sparseVar 1 1)] DegRevLex)
   assertTest "Polynomial formal derivative" (polyDerivative 0 (powPoly x 3) == scalePoly (rat 3 1) (powPoly x 2))
+
+  -- Compare the fused three-coordinate jet to the independent symbolic
+  -- derivative-and-evaluate path on signed coordinates, including zeros.
+  let jetMonomials = [sparseVar 0 a `sparseMul` sparseVar 1 b `sparseMul` sparseVar 2 c
+                  | a <- [0..3], b <- [0..3], c <- [0..3]]
+      jetPolys = [Poly [Term 2 m] DegRevLex | m <- jetMonomials]
+                 ++ [Poly [Term (if even k then 3 else -2) m
+                           | (k, m) <- zip [0 :: Int ..] jetMonomials] DegRevLex,
+                     Poly [] DegRevLex,
+                     Poly [Term 3 (sparseVar 0 2 `sparseMul` sparseVar 4 3)] DegRevLex]
+                 :: [Poly Integer]
+      jetPoints = [(a,b,c) | a <- [-2..2], b <- [-2..2], c <- [-2..2]]
+      jetReference :: (Eq a, Num a) => Poly a -> (a,a,a) -> (a,(a,a,a))
+      jetReference p (a,b,c) =
+        let point = [a,b,c]
+        in (evalPoly point p, (evalPoly point (polyDerivative 0 p),
+                               evalPoly point (polyDerivative 1 p),
+                               evalPoly point (polyDerivative 2 p)))
+  assertTest "Fused trivariate jet agrees with independent symbolic derivatives"
+    (and [evalPoly3Jet point p == jetReference p point
+         | p <- jetPolys, point <- jetPoints])
+  let surface = Poly [Term 2 (sparseVar 0 3), Term (-3) (sparseVar 1 2),
+                      Term 1 (sparseVar 2 1)] DegRevLex :: Poly Double
+      distanceReference (a,b,c) =
+        let (v,(gx,gy,gz)) = jetReference surface (a,b,c)
+        in abs v / sqrt (gx*gx + gy*gy + gz*gz + 1.0e-10)
+      surfacePoints = [(a,b,c) | a <- [-2..2], b <- [-2..2], c <- [-2..2]]
+  assertTest "Taubin surface sampling uses the matching analytical jet"
+    (and [abs (taubinDistance3D surface pt - distanceReference pt) < 1.0e-12
+         | pt <- surfacePoints])
 
   case parsePolyDefault "x^2 + 2*x*y + y^2" of
     Left err -> assertTest ("Parser error: " ++ err) False

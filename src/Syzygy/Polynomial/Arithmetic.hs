@@ -12,10 +12,12 @@ module Syzygy.Polynomial.Arithmetic
   , monicPoly
   , polyDerivative
   , evalPoly
+  , evalPoly3Jet
   , substitutePoly
   , substituteAll
   ) where
 
+import Data.List (foldl')
 import Syzygy.Monomial.Sparse
   ( sparseOne
   , sparseMul
@@ -138,6 +140,34 @@ evalPoly coords (Poly terms _) =
       let exps = toDenseList (length coords) m
           factors = [ val ^ e | (val, e) <- zip coords exps, e > 0 ]
       in c * product factors
+
+-- | Evaluate the first-order jet at a three-coordinate point. Share the
+-- three primal powers between the value and derivative terms. No division
+-- by a coordinate is needed, so zeros and signed coordinates are valid.
+-- As in evalPoly with three coordinates, higher variables are ignored.
+evalPoly3Jet :: Num c => (c, c, c) -> Poly c -> (c, (c, c, c))
+evalPoly3Jet (x, y, z) (Poly terms _) =
+  let (value, dx, dy, dz) = foldl' step (0, 0, 0, 0) terms
+  in (value, (dx, dy, dz))
+  where
+    step (!value, !dx, !dy, !dz) (Term coeff monomial) =
+      let ex = sparseGetExp 0 monomial
+          ey = sparseGetExp 1 monomial
+          ez = sparseGetExp 2 monomial
+          px = x ^ ex
+          py = y ^ ey
+          pz = z ^ ez
+          vx = if ex == 0 then 0
+               else (coeff * fromIntegral ex) * (x ^ (ex - 1) * py * pz)
+          vy = if ey == 0 then 0
+               else (coeff * fromIntegral ey) * (px * y ^ (ey - 1) * pz)
+          vz = if ez == 0 then 0
+               else (coeff * fromIntegral ez) * (px * py * z ^ (ez - 1))
+          !value' = value + coeff * (px * py * pz)
+          !dx' = dx + vx
+          !dy' = dy + vy
+          !dz' = dz + vz
+      in (value', dx', dy', dz')
 
 -- | Substitutes variable x_varId with another polynomial replacementPoly in p.
 substitutePoly :: (Eq c, Num c) => Int -> Poly c -> Poly c -> Poly c

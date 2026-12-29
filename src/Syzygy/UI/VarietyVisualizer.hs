@@ -32,7 +32,7 @@ module Syzygy.UI.VarietyVisualizer
 import Syzygy.Monomial.Order (MonomialOrder(..))
 import Syzygy.Monomial.Sparse (sparseVar, sparseMul)
 import Syzygy.Polynomial.Base (Poly(..), Term(..))
-import Syzygy.Polynomial.Arithmetic (evalPoly, polyDerivative)
+import Syzygy.Polynomial.Arithmetic (evalPoly, evalPoly3Jet)
 
 -- | Plots a 2D cross section of f(x, y) = 0 in the terminal using ASCII characters.
 -- Evaluates f on a grid [xMin, xMax] x [yMin, yMax].
@@ -64,12 +64,8 @@ plot2DCrossSection f xMin xMax yMin yMax width height =
 -- | Computes the Taubin distance approximation to the implicit surface f(x, y, z) = 0:
 -- d(p) approx |f(p)| / sqrt( ||grad f(p)||^2 + eps ).
 taubinDistance3D :: Poly Double -> (Double, Double, Double) -> Double
-taubinDistance3D f (x, y, z) =
-  let pt = [x, y, z]
-      fVal = evalPoly pt f
-      dfX = evalPoly pt (polyDerivative 0 f)
-      dfY = evalPoly pt (polyDerivative 1 f)
-      dfZ = evalPoly pt (polyDerivative 2 f)
+taubinDistance3D f pt =
+  let (fVal, (dfX, dfY, dfZ)) = evalPoly3Jet pt f
       gradNormSq = dfX * dfX + dfY * dfY + dfZ * dfZ
   in abs fVal / sqrt (gradNormSq + 1.0e-10)
 
