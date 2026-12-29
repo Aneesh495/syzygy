@@ -29,6 +29,7 @@ import Control.Exception (ErrorCall, evaluate, try)
 import qualified Data.Map.Strict as Map
 import Data.List (permutations, nub, sort, subsequences, group)
 import Data.Word (Word8)
+import Data.Int (Int64)
 import Data.Bits ((.&.), popCount, testBit)
 import Syzygy.Core.Partition (oddToDistinct, distinctToOdd, multisetInversionPolynomial, multisetDescentPolynomial, multisetDescentInversionTable, multisetNecklaceCount, narayanaPolynomial, binaryShellCoefficient, binaryShellTransform, semistandardTableauCount, semistandardWeightMoments, durfeeAreaPolynomial, multisetEqualNeighborPolynomial)
 import Syzygy.Core.BigInt
@@ -614,6 +615,14 @@ main = do
   assertTest "Smith verifier rejects nondiagonal certificates" (not (verifySNF nondiagonal (SNF nondiagonal ident2 ident2)))
   assertTest "Smith verifier rejects noncanonical, nonunimodular and malformed certificates"
     (all (not . uncurry verifySNF) falseWitnesses)
+  let wrappedU = Matrix 2 2 [[4294967297,0],[0,4294967295]] :: Matrix Int64
+      zero2 = matZero 2 2 :: Matrix Int64
+  assertTest "Smith verifier computes determinants without bounded integer wraparound"
+    (not (verifySNF zero2 (SNF zero2 wrappedU (matIdentity 2))))
+  let largeDiagonal = Matrix 2 2 [[1,0],[0,4294967296]] :: Matrix Int64
+      shear = Matrix 2 2 [[1,4294967296],[0,1]] :: Matrix Int64
+  assertTest "Smith verifier rejects a wrapped product even with unimodular transforms"
+    (not (verifySNF largeDiagonal (SNF largeDiagonal shear (matIdentity 2))))
   assertTest "Smith verifier accepts signed unimodular and empty rectangular witnesses"
     (verifySNF negative (SNF (Matrix 2 2 [[1,0],[0,2]]) (Matrix 2 2 [[-1,0],[0,1]]) ident2) &&
      verifySNF (Matrix 0 3 []) (SNF (Matrix 0 3 []) (matIdentity 0) (matIdentity 3)))

@@ -14,6 +14,7 @@ module Syzygy.Linear.SmithNormalForm
   ) where
 
 import GHC.Generics (Generic)
+import Syzygy.Linear.Gaussian (bareissDeterminant)
 import Syzygy.Linear.Matrix
   ( Matrix(..)
   , matRows
@@ -179,13 +180,29 @@ smithNormalForm initialA =
                      else (curM, curU)
                ) (mat, u) [0 .. r - 1]
 
--- | Verifies that U * A * V == D and all invariant factors satisfy d_i | d_{i+1}.
+-- | Verify canonical Smith form and exact unimodular transformation witnesses.
+-- A successful product equality alone is not a certificate. Convert integral
+-- entries to Integer before arithmetic so bounded Integral instances cannot
+-- accidentally certify a wrapped product or determinant.
 verifySNF :: forall a. (Eq a, Integral a) => Matrix a -> SNF a -> Bool
 verifySNF origA (SNF d u v) =
-  let prod = matMul (matMul u origA) v
-      isEqual = prod == d
-      diags = [ matGet d i i | i <- [0 .. min (matRows d) (matCols d) - 1], matGet d i i /= 0 ]
-      dividesConsecutive [] = True
-      dividesConsecutive [_] = True
-      dividesConsecutive (d1:d2:rest) = (d2 `rem` d1 == 0) && dividesConsecutive (d2:rest)
-  in isEqual && dividesConsecutive diags
+  all validShape [origA, d, u, v] &&
+  matRows d == m && matCols d == n &&
+  matRows u == m && matCols u == m &&
+  matRows v == n && matCols v == n &&
+  and [i == j || matGet d i j == 0 | i <- [0..m-1], j <- [0..n-1]] &&
+  all (== 0) (dropWhile (> 0) diags) &&
+  and (zipWith (\x y -> y `rem` x == 0) positive (drop 1 positive)) &&
+  abs (bareissDeterminant uInt) == 1 &&
+  abs (bareissDeterminant vInt) == 1 &&
+  matMul (matMul uInt (asInteger origA)) vInt == asInteger d
+  where
+    m = matRows origA
+    n = matCols origA
+    diags = [matGet d i i | i <- [0..min m n-1]]
+    positive = takeWhile (> 0) diags
+    validShape (Matrix r c rows) =
+      r >= 0 && c >= 0 && length rows == r && all ((== c) . length) rows
+    asInteger (Matrix r c rows) = Matrix r c (map (map toInteger) rows)
+    uInt = asInteger u
+    vInt = asInteger v
