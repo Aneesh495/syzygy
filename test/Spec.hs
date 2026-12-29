@@ -80,7 +80,7 @@ import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainCom
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
 import Syzygy.Resolution.HilbertSeries (hilbertSeriesFromResolution, hsDenominatorDim)
-import Syzygy.Polynomial.Univariate (uPoly, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape, uOpenIntervalVariation, uBoundedSumCoefficient)
+import Syzygy.Polynomial.Univariate (uPoly, uResultant, uDiscriminant, uToBernstein, uFromBernstein, uUnitRange, uGaussianBinomial, uMahonian, unUPoly, uMul, CoefficientShape(..), uCoefficientShape, uOpenIntervalVariation, uBoundedSumCoefficient)
 import Syzygy.Solver.RealRoot (totalRealRootsCount)
 import Syzygy.Solver.CAD (cad1D)
 import Syzygy.Solver.SOS (motzkinPolynomial, isSOSPolynomial)
@@ -128,6 +128,21 @@ main = do
   putStrLn "========================================================================"
   putStrLn "                 SYZYGY MATHEMATICAL VERIFICATION SUITE                 "
   putStrLn "========================================================================"
+
+  -- Literal root-product oracle, including leading coefficients and signs.
+  let roots = [[a] | a <- [-1,0,2]] ++ [[a,b] | a <- [-1,0,2], b <- [-1,0,2]] ++
+              [[-2,0,3], [1,1,-1], [0,0,2]]
+      factored xs a = foldl uMul (uPoly [rat a 1])
+                        [uPoly [rat (-x) 1, 1] | x <- xs]
+      literal xs ys a b = rat
+        (a ^ length ys * b ^ length xs * product [x-y | x <- xs, y <- ys]) 1
+      cases = [(xs,ys,a,b) | xs <- roots, ys <- roots, a <- [-2,3], b <- [-2,3]]
+  assertTest "Exact univariate resultants match 900 signed root products with leading coefficients"
+    (length cases == 900 && all (\(xs,ys,a,b) ->
+      uResultant (factored xs a) (factored ys b) == literal xs ys a b) cases)
+  assertTest "Quadratic discriminants retain sign and scale"
+    (uDiscriminant (uPoly [rat 1 1, rat 0 1, rat 1 1]) == rat (-4) 1 &&
+     uDiscriminant (uPoly [rat (-2) 1, rat 1 1, rat 3 1]) == rat 25 1)
 
   -- Packed monomials only represent total degree <= 255 in seven bytes.
   let invalidPacked = [packMonomial [-1], packMonomial [256],
