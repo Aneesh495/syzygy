@@ -80,13 +80,17 @@ sparseDivides (SparseMonomial m1) (SparseMonomial m2) =
 -- | Exact monomial division v / u.
 -- Precondition: u divides v.
 sparseDiv :: SparseMonomial -> SparseMonomial -> SparseMonomial
-sparseDiv (SparseMonomial mU) (SparseMonomial mV) =
-  let diffMap = Map.differenceWith subExp mV mU
-      subExp v u
-        | v > u     = Just (v - u)
-        | v == u    = Nothing
-        | otherwise = error "sparseDiv: u does not divide v"
-  in SparseMonomial diffMap
+sparseDiv (SparseMonomial mU) (SparseMonomial mV)
+  -- differenceWith never visits a divisor key absent from the dividend.
+  -- Check the complete exponent relation before calculating the quotient.
+  | not (Map.isSubmapOfBy (<=) mU mV) = error "sparseDiv: u does not divide v"
+  | otherwise =
+      let diffMap = Map.differenceWith subExp mV mU
+          subExp v u
+            | v > u     = Just (v - u)
+            | v == u    = Nothing
+            | otherwise = error "sparseDiv: u does not divide v"
+      in SparseMonomial diffMap
 
 -- | Least common multiple (LCM) of two monomials: component-wise maximum of exponents.
 sparseLCM :: SparseMonomial -> SparseMonomial -> SparseMonomial
