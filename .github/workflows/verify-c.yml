@@ -12,6 +12,9 @@ on:
       - 'Makefile'
       - 'python/verify_systems.py'
       - 'python/test_verify_systems.py'
+      - 'tools/package_smith_source.py'
+      - 'tools/verify_smith_cli.py'
+      - 'README.md'
       - '.github/workflows/verify-c.yml'
   push:
     branches: [main]
@@ -25,6 +28,9 @@ on:
       - 'Makefile'
       - 'python/verify_systems.py'
       - 'python/test_verify_systems.py'
+      - 'tools/package_smith_source.py'
+      - 'tools/verify_smith_cli.py'
+      - 'README.md'
       - '.github/workflows/verify-c.yml'
 
 permissions:
@@ -79,3 +85,30 @@ jobs:
       - name: Run native Haskell tests
         if: ${{ always() && steps.solver-build.outcome == 'success' }}
         run: cabal test syzygy-test --test-show-details=direct
+
+      - name: Verify exact Smith CLI and relocated source capsule
+        run: |
+          set -eu
+          python3 tools/verify_smith_cli.py bin/syzygy
+          python3 tools/package_smith_source.py "$RUNNER_TEMP/smith-a.tar.gz"
+          python3 tools/package_smith_source.py "$RUNNER_TEMP/smith-b.tar.gz"
+          cmp "$RUNNER_TEMP/smith-a.tar.gz" "$RUNNER_TEMP/smith-b.tar.gz"
+          mkdir "$RUNNER_TEMP/smith-relocated"
+          tar -xzf "$RUNNER_TEMP/smith-a.tar.gz" -C "$RUNNER_TEMP/smith-relocated"
+          (
+            cd "$RUNNER_TEMP/smith-relocated"
+            sha256sum -c SOURCE-MANIFEST.sha256
+            python3 tools/package_smith_source.py "$RUNNER_TEMP/smith-repacked.tar.gz"
+            cabal build --offline exe:syzygy
+            python3 tools/verify_smith_cli.py "$(cabal list-bin exe:syzygy)"
+          )
+          cmp "$RUNNER_TEMP/smith-a.tar.gz" "$RUNNER_TEMP/smith-repacked.tar.gz"
+          mkdir -p smith-source-acceptance
+          cp "$RUNNER_TEMP/smith-a.tar.gz" smith-source-acceptance/syzygy-smith-source.tar.gz
+          (cd smith-source-acceptance && sha256sum syzygy-smith-source.tar.gz > SHA256SUMS)
+          echo "SMITH-RELOCATED exact installed certificates and identical packed source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syzygy-smith-source
+          path: smith-source-acceptance/
+          if-no-files-found: error

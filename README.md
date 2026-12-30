@@ -355,3 +355,35 @@ Features:
 ## 10. License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+
+### Exact integer Smith form
+
+The native solver also exposes its canonical integer Smith decomposition and
+unimodular witnesses as a deterministic batch command:
+
+```sh
+cabal run syzygy -- smith 2 2 2 0 0 3
+```
+
+The verified factor list is `[1,6]`, the free rank is 0, and the torsion
+coefficients are `[6]`. The command prints `D`, `U` and `V` as row-major
+nested integer lists, so the caller can independently check `U A V = D`
+and the unimodular determinants. Inputs are dimensions 0 through 8 and
+exactly ROWS times COLS row-major integers with at most 12 decimal digits each.
+
+```sh
+cabal run syzygy -- smith 2 3 2 3 0 0 0 0
+```
+
+This rectangular example has factor list `[1]`, free rank 1 and no torsion.
+Invalid shapes or numeric arguments exit nonzero without a partial receipt.
+In the Haskell library, `verifySNFDetailed` identifies the first invalid
+certificate obligation; `verifySNF` remains the Boolean convenience check.
+
+The source-only capsule is built reproducibly by
+`python3 tools/package_smith_source.py OUTPUT.tar.gz`. The native CI verifies
+the actual executable against independent literal integer minors and matrix
+products, extracts the capsule, checks every source hash, recompiles it
+offline with Cabal, reruns the same CLI tests and checks byte-identical
+repacking. The artifact is a source archive, not a standalone binary release.

@@ -16,6 +16,7 @@ interactive REPL:
   syzygy betti [OPTIONS] <POLYS...>    Compute minimal resolution and Betti table
   syzygy raymarch <SURFACE>            Render 3D algebraic variety in terminal
   syzygy sheaf <SPACE>                 Compute cellular sheaf cohomology
+  syzygy smith <ROWS> <COLS> <ENTRIES>  Exact integer Smith normal form and witnesses
 -}
 module Syzygy.UI.CLI
   ( mainCLI
@@ -23,6 +24,10 @@ module Syzygy.UI.CLI
 
 import System.Environment (getArgs)
 import System.Exit (exitFailure, exitSuccess)
+import System.IO (hPutStrLn, stderr)
+import Text.Read (readMaybe)
+import Syzygy.Linear.Matrix (Matrix(..))
+import Syzygy.Linear.SmithNormalForm (SNF(..), smithNormalForm, invariantFactors, abelianGroupStructure, verifySNFDetailed)
 import Data.Char (toLower)
 import Data.List (isPrefixOf)
 import Syzygy.Core.Rational (Rat)
@@ -70,6 +75,7 @@ mainCLI = do
     ("res" : rest) -> runBetti rest
     ("raymarch" : rest) -> runRaymarch rest
     ("sheaf" : rest) -> runSheaf rest
+    ("smith" : rest) -> runSmith rest
     unknown -> do
       putStrLn $ "Error: Unknown subcommand '" ++ unwords unknown ++ "'"
       printUsage
@@ -87,11 +93,54 @@ printUsage = putStrLn $ unlines
   , "  betti [polys...]         Compute minimal graded free resolution & Betti table"
   , "  raymarch <surface>       Raymarch 3D variety (whitney|clebsch|cayley|kummer|torus|sphere)"
   , "  sheaf <space>            Compute sheaf cohomology & Betti numbers (circle|sphere|torus)"
+  , "  smith ROWS COLS ENTRIES  Exact Smith decomposition (row-major integers)"
   , ""
   , "Options:"
   , "  --order <lex|deglex|grevlex>  Set monomial ordering (default: grevlex)"
   , "  --vars x,y,z                  Set variable names (default: x,y,z,w)"
   ]
+
+-- | Bounded exact integer Smith decomposition for reproducible CLI use.
+-- Each argument is a single decimal integer; dimensions 0..8 are accepted.
+runSmith :: [String] -> IO ()
+runSmith args = case args of
+  rowText : colText : values
+    | Just rows <- dimension rowText
+    , Just cols <- dimension colText
+    , length values == rows * cols
+    , Just entries <- mapM decimalInteger values -> do
+        let a = Matrix rows cols
+                  [take cols (drop (index * cols) entries) | index <- [0..rows-1]]
+            certificate = smithNormalForm a
+        case verifySNFDetailed a certificate of
+          Left failure -> hPutStrLn stderr ("Smith certificate rejected: " ++ show failure) >> exitFailure
+          Right () -> do
+            let (freeRank, torsion) = abelianGroupStructure certificate
+                matrixRows (Matrix _ _ xs) = xs
+            putStrLn "verified=true"
+            putStrLn ("factors=" ++ show (invariantFactors certificate))
+            putStrLn ("free-rank=" ++ show freeRank)
+            putStrLn ("torsion=" ++ show torsion)
+            putStrLn ("D=" ++ show (matrixRows (snfD certificate)))
+            putStrLn ("U=" ++ show (matrixRows (snfU certificate)))
+            putStrLn ("V=" ++ show (matrixRows (snfV certificate)))
+  _ -> hPutStrLn stderr "Usage: syzygy smith ROWS COLS ROW_MAJOR_ENTRIES (dimensions 0..8, at most 12 decimal digits per integer)" >> exitFailure
+  where
+    digits s = not (null s) && all (\ch -> ch >= '0' && ch <= '9') s
+    dimension s
+      | length s <= 2 && digits s =
+          case readMaybe s of
+            Just n | n >= 0 && n <= 8 -> Just (n :: Int)
+            _ -> Nothing
+      | otherwise = Nothing
+    decimalInteger s =
+      let (negative, body) = case s of
+            '-':rest -> (True, rest)
+            '+':rest -> (False, rest)
+            _ -> (False, s)
+      in if length body <= 12 && digits body
+         then fmap (\value -> if negative then negate value else value) (readMaybe body :: Maybe Integer)
+         else Nothing
 
 -- | Parses command line options and separates polynomial strings.
 parseOptions :: [String] -> (MonomialOrder, [String], [String])
