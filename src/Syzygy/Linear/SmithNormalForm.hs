@@ -8,6 +8,8 @@ module Syzygy.Linear.SmithNormalForm
   , invariantFactors
   , abelianGroupStructure
   , verifySNF
+  , SNFVerificationError(..)
+  , verifySNFDetailed
   , swapCols
   , scaleCol
   , addColMultiple
@@ -192,29 +194,66 @@ smithInteger initialA =
                      else (curM, curU)
                ) (mat, u) [0 .. r - 1]
 
+-- | A deterministic first failure of a Smith normal-form certificate.
+-- Matrix and diagonal indices are zero-based. Shape checks precede indexing.
+data SNFVerificationError
+  = MalformedInput
+  | MalformedDiagonal
+  | MalformedRowWitness
+  | MalformedColumnWitness
+  | DiagonalDimensions
+  | RowWitnessDimensions
+  | ColumnWitnessDimensions
+  | NonDiagonalEntry Int Int
+  | NegativeInvariantFactor Int
+  | NonZeroAfterZero Int
+  | DivisibilityViolation Int
+  | RowWitnessDeterminant Integer
+  | ColumnWitnessDeterminant Integer
+  | WitnessProductMismatch
+  deriving (Eq, Show, Generic)
+
 -- | Verify canonical Smith form and exact unimodular transformation witnesses.
 -- A successful product equality alone is not a certificate. Convert integral
 -- entries to Integer before arithmetic so bounded Integral instances cannot
 -- accidentally certify a wrapped product or determinant.
 verifySNF :: forall a. (Eq a, Integral a) => Matrix a -> SNF a -> Bool
-verifySNF origA (SNF d u v) =
-  all validShape [origA, d, u, v] &&
-  matRows d == m && matCols d == n &&
-  matRows u == m && matCols u == m &&
-  matRows v == n && matCols v == n &&
-  and [i == j || matGet d i j == 0 | i <- [0..m-1], j <- [0..n-1]] &&
-  all (== 0) (dropWhile (> 0) diags) &&
-  and (zipWith (\x y -> y `rem` x == 0) positive (drop 1 positive)) &&
-  abs (bareissDeterminant uInt) == 1 &&
-  abs (bareissDeterminant vInt) == 1 &&
-  matMul (matMul uInt (asInteger origA)) vInt == asInteger d
+verifySNF a certificate = case verifySNFDetailed a certificate of
+  Right () -> True
+  Left _ -> False
+
+-- | Diagnose the first failed certificate obligation, without rerunning the
+-- decomposition. The Boolean verifier and this API share the same checks.
+verifySNFDetailed :: forall a. (Eq a, Integral a) => Matrix a -> SNF a -> Either SNFVerificationError ()
+verifySNFDetailed origA (SNF d u v)
+  | not (validShape origA) = Left MalformedInput
+  | not (validShape d) = Left MalformedDiagonal
+  | not (validShape u) = Left MalformedRowWitness
+  | not (validShape v) = Left MalformedColumnWitness
+  | matRows d /= m || matCols d /= n = Left DiagonalDimensions
+  | matRows u /= m || matCols u /= m = Left RowWitnessDimensions
+  | matRows v /= n || matCols v /= n = Left ColumnWitnessDimensions
+  | (i,j):_ <- offDiagonal = Left (NonDiagonalEntry i j)
+  | i:_ <- negative = Left (NegativeInvariantFactor i)
+  | i:_ <- afterZero = Left (NonZeroAfterZero i)
+  | i:_ <- nondividing = Left (DivisibilityViolation i)
+  | abs uDet /= 1 = Left (RowWitnessDeterminant uDet)
+  | abs vDet /= 1 = Left (ColumnWitnessDeterminant vDet)
+  | matMul (matMul uInt (asInteger origA)) vInt /= asInteger d = Left WitnessProductMismatch
+  | otherwise = Right ()
   where
     m = matRows origA
     n = matCols origA
-    diags = [matGet d i i | i <- [0..min m n-1]]
+    offDiagonal = [(i,j) | i <- [0..m-1], j <- [0..n-1], i /= j, matGet d i j /= 0]
+    diags = [toInteger (matGet d i i) | i <- [0..min m n-1]]
     positive = takeWhile (> 0) diags
+    negative = [i | (i,x) <- zip [0..] diags, x < 0]
+    afterZero = [i | (i,x) <- zip [length positive..] (drop (length positive) diags), x /= 0]
+    nondividing = [i | (i,(x,y)) <- zip [1..] (zip positive (drop 1 positive)), y `rem` x /= 0]
     validShape (Matrix r c rows) =
       r >= 0 && c >= 0 && length rows == r && all ((== c) . length) rows
     asInteger (Matrix r c rows) = Matrix r c (map (map toInteger) rows)
     uInt = asInteger u
     vInt = asInteger v
+    uDet = bareissDeterminant uInt
+    vDet = bareissDeterminant vInt
