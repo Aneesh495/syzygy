@@ -56,6 +56,10 @@ import Syzygy.Monomial.Sparse
   , sparseMul
   , sparseLCM
   , sparseDivides
+  , sparseDiv
+  , sparseDegree
+  , fromDenseList
+  , toDenseList
   )
 import Syzygy.Polynomial.Base
   ( Poly(..)
@@ -533,6 +537,24 @@ main = do
   assertTest "Monomial Grevlex comparison" (compareMonomial DegRevLex [2, 1] [1, 3] == LT)
   assertTest "Monomial LCM calculation" (sparseLCM m1 m2 == (sparseVar 0 2 `sparseMul` sparseVar 1 3))
   assertTest "Monomial divisibility" (sparseDivides (sparseVar 0 1) m1 == True)
+
+  let expoVectors = sequence (replicate 3 [0..2])
+      pairs = [(u,v) | u <- expoVectors, v <- expoVectors]
+      validPair (u,v) = and (zipWith (<=) u v)
+      checkQuotient (u,v) =
+        let divisor = fromDenseList u
+            dividend = fromDenseList v
+            quotient = sparseDiv divisor dividend
+        in toDenseList 3 quotient == zipWith (-) v u &&
+           sparseMul divisor quotient == dividend
+  assertTest "Sparse exact division reconstructs every divisible small monomial"
+    (all checkQuotient (filter validPair pairs))
+  invalidQuotients <- mapM (\(u,v) ->
+    try (evaluate (sparseDegree (sparseDiv (fromDenseList u) (fromDenseList v))))
+      :: IO (Either ErrorCall Int)) (filter (not . validPair) pairs)
+  assertTest "Sparse exact division rejects missing variables and insufficient powers"
+    (length invalidQuotients == 513 && all (either (const True) (const False)) invalidQuotients)
+
 
   -- Group 3: Polynomial Algebra
   putStrLn "\n--- [Group 3/10] Multivariate Polynomial Algebra ---"
