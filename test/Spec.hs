@@ -78,7 +78,7 @@ import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, v
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
-import Syzygy.Linear.SmithNormalForm (SNF(..), smithNormalForm, invariantFactors, verifySNF, swapCols, scaleCol, addColMultiple)
+import Syzygy.Linear.SmithNormalForm (SNF(..), SNFVerificationError(..), smithNormalForm, invariantFactors, verifySNF, verifySNFDetailed, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
@@ -666,6 +666,63 @@ main = do
   boundedError <- try (evaluate (smithNormalForm unrepresentable)) :: IO (Either ErrorCall (SNF Int64))
   assertTest "Smith rejects an unrepresentable positive invariant factor"
     (case boundedError of Left _ -> True; Right _ -> False)
+
+
+  -- Independent triangular witnesses: U and inverse known in closed form.
+  -- These controls do not call the reduction to generate the certificates.
+  let uCases = [(x,y,z) | x <- [-3..3], y <- [-3..3], z <- [-3..3]] :: [(Integer,Integer,Integer)]
+      canonicalD = Matrix 3 3 [[1,0,0],[0,2,0],[0,0,6]] :: Matrix Integer
+      identity3 = matIdentity 3 :: Matrix Integer
+      certificate (x,y,z) =
+        let u = Matrix 3 3 [[1,x,y],[0,1,z],[0,0,1]]
+            a = Matrix 3 3 [[1,-2*x,6*(x*z-y)],[0,2,-6*z],[0,0,6]]
+        in (a, SNF canonicalD u identity3)
+      witnessGood params =
+        let (a,w) = certificate params in verifySNFDetailed a w == Right () && verifySNF a w
+      offDiagonalBad params =
+        let (a,SNF _ u v) = certificate params
+            w = SNF (Matrix 3 3 [[1,1,0],[0,2,0],[0,0,6]]) u v
+        in verifySNFDetailed a w == Left (NonDiagonalEntry 0 1) && not (verifySNF a w)
+      scaledBad params =
+        let (a,SNF d u v) = certificate params
+            scaledD = scaleRow 0 2 d
+            scaledU = scaleRow 0 2 u
+            w = SNF scaledD scaledU v
+        in matMul (matMul scaledU a) v == scaledD &&
+           verifySNFDetailed a w == Left (RowWitnessDeterminant 2) && not (verifySNF a w)
+  assertTest "Smith diagnostics accept 343 independently constructed unimodular witnesses"
+    (length uCases == 343 && all witnessGood uCases)
+  assertTest "Smith diagnostics reject 343 off-diagonal and 343 equality-preserving scaled witnesses"
+    (all offDiagonalBad uCases && all scaledBad uCases)
+  let idWitness = identity3
+      diagWitness = canonicalD
+      malformed = Matrix 3 3 [[1]] :: Matrix Integer
+      smaller = matIdentity 2 :: Matrix Integer
+      off = Matrix 3 3 [[1,2,0],[0,2,0],[0,0,6]]
+      negative = Matrix 3 3 [[-1,0,0],[0,2,0],[0,0,6]]
+      gap = Matrix 3 3 [[1,0,0],[0,0,0],[0,0,6]]
+      nonDiv = Matrix 3 3 [[2,0,0],[0,3,0],[0,0,6]]
+      wrongProduct = Matrix 3 3 [[1,0,0],[0,2,0],[0,0,8]]
+      doubled = scaleCol 0 2 idWitness
+      dDoubled = scaleCol 0 2 diagWitness
+      diagnostics =
+        [ (malformed, SNF diagWitness idWitness idWitness, MalformedInput)
+        , (diagWitness, SNF malformed idWitness idWitness, MalformedDiagonal)
+        , (diagWitness, SNF diagWitness malformed idWitness, MalformedRowWitness)
+        , (diagWitness, SNF diagWitness idWitness malformed, MalformedColumnWitness)
+        , (diagWitness, SNF smaller idWitness idWitness, DiagonalDimensions)
+        , (diagWitness, SNF diagWitness smaller idWitness, RowWitnessDimensions)
+        , (diagWitness, SNF diagWitness idWitness smaller, ColumnWitnessDimensions)
+        , (diagWitness, SNF off idWitness idWitness, NonDiagonalEntry 0 1)
+        , (diagWitness, SNF negative idWitness idWitness, NegativeInvariantFactor 0)
+        , (diagWitness, SNF gap idWitness idWitness, NonZeroAfterZero 2)
+        , (diagWitness, SNF nonDiv idWitness idWitness, DivisibilityViolation 1)
+        , (diagWitness, SNF dDoubled (scaleRow 0 2 idWitness) idWitness, RowWitnessDeterminant 2)
+        , (diagWitness, SNF dDoubled idWitness doubled, ColumnWitnessDeterminant 2)
+        , (diagWitness, SNF wrongProduct idWitness idWitness, WitnessProductMismatch)
+        ]
+  assertTest "Smith diagnostics cover all fourteen first-failure reasons"
+    (all (\(a,w,want) -> verifySNFDetailed a w == Left want && not (verifySNF a w)) diagnostics)
 
   -- Group 5: Groebner Bases (Buchberger, F4, F5)
   putStrLn "\n--- [Group 5/10] Groebner Bases & Elimination ---"
