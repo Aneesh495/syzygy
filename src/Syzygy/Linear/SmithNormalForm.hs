@@ -90,7 +90,23 @@ addColMultiple target source lambda (Matrix r cols rows)
 -- | Computes the exact Smith Normal Form of an integer matrix A: U * A * V = D
 -- where D is diagonal, U and V are unimodular, and d_1 | d_2 | ... | d_r.
 smithNormalForm :: forall a. (Eq a, Integral a) => Matrix a -> SNF a
-smithNormalForm initialA =
+smithNormalForm (Matrix r c rows)
+  | r < 0 || c < 0 || length rows /= r || any ((/= c) . length) rows =
+      error "smithNormalForm: malformed matrix"
+  | otherwise =
+      let SNF d u v = smithInteger (Matrix r c (map (map toInteger) rows))
+      in SNF (checked d) (checked u) (checked v)
+  where
+    checked :: Matrix Integer -> Matrix a
+    checked (Matrix h w xs) =
+      let ys = map (map fromInteger) xs
+      in if and (zipWith (\row exact -> and (zipWith (\value want -> toInteger value == want) row exact)) ys xs)
+         then Matrix h w ys
+         else error "smithNormalForm: result does not fit the requested integral type"
+
+-- Work over unbounded integers before checking each returned matrix entry.
+smithInteger :: Matrix Integer -> SNF Integer
+smithInteger initialA =
   let uInit = matIdentity m
       vInit = matIdentity n
   in go 0 initialA uInit vInit
@@ -136,40 +152,36 @@ smithNormalForm initialA =
     foldl1' _ [] = error "foldl1': empty list"
     foldl1' f (x:xs) = foldl f x xs
 
+    -- Every nonzero remainder becomes the new pivot with strictly smaller
+    -- absolute value. Once its row and column are clear, the pivot must
+    -- divide the trailing block; otherwise expose a remainder by adding a
+    -- row. All operations are unimodular and mirrored in U/V.
     clearStep step mat u v =
-      -- Iteratively clear entries in row step and col step until only diagonal entry remains
-      let (matR, uR) = eliminateCol step mat u
-          (matC, vC) = eliminateRow step matR v
-      in if any (\i -> matGet matC i step /= 0) [step + 1 .. m - 1] ||
-            any (\j -> matGet matC step j /= 0) [step + 1 .. n - 1]
-         then clearStep step matC uR vC
-         else (matC, uR, vC)
-
-    eliminateCol step mat u =
-      foldl (\(curM, curU) i ->
-               let pivotVal = matGet curM step step
-                   targetVal = matGet curM i step
-               in if targetVal == 0
-                  then (curM, curU)
-                  else
-                    let q = targetVal `div` pivotVal
-                        nextM = addRowMultiple i step (-q) curM
-                        nextU = addRowMultiple i step (-q) curU
-                    in (nextM, nextU)
-            ) (mat, u) [step + 1 .. m - 1]
-
-    eliminateRow step mat v =
-      foldl (\(curM, curV) j ->
-               let pivotVal = matGet curM step step
-                   targetVal = matGet curM step j
-               in if targetVal == 0
-                  then (curM, curV)
-                  else
-                    let q = targetVal `div` pivotVal
-                        nextM = addColMultiple j step (-q) curM
-                        nextV = addColMultiple j step (-q) curV
-                    in (nextM, nextV)
-            ) (mat, v) [step + 1 .. n - 1]
+      let pivot = matGet mat step step
+          below = [i | i <- [step+1..m-1], matGet mat i step /= 0]
+          right = [j | j <- [step+1..n-1], matGet mat step j /= 0]
+          interior = [(i,j) | i <- [step+1..m-1], j <- [step+1..n-1],
+                              matGet mat i j `rem` pivot /= 0]
+      in case below of
+           i:_ ->
+             let q = matGet mat i step `quot` pivot
+                 nextM = addRowMultiple i step (-q) mat
+                 nextU = addRowMultiple i step (-q) u
+             in if matGet nextM i step == 0
+                then clearStep step nextM nextU v
+                else clearStep step (swapRows i step nextM) (swapRows i step nextU) v
+           [] -> case right of
+             j:_ ->
+               let q = matGet mat step j `quot` pivot
+                   nextM = addColMultiple j step (-q) mat
+                   nextV = addColMultiple j step (-q) v
+               in if matGet nextM step j == 0
+                  then clearStep step nextM u nextV
+                  else clearStep step (swapCols j step nextM) u (swapCols j step nextV)
+             [] -> case interior of
+               (i,_):_ -> clearStep step (addRowMultiple step i 1 mat)
+                                        (addRowMultiple step i 1 u) v
+               [] -> (mat,u,v)
 
     makeDiagonalPositive mat u =
       let r = min m n

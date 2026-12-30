@@ -24,6 +24,7 @@ Comprehensive verification suite covering:
 module Main (main) where
 
 import System.CPUTime (getCPUTime)
+import System.Timeout (timeout)
 import System.Exit (exitFailure, exitSuccess)
 import Control.Exception (ErrorCall, evaluate, try)
 import qualified Data.Map.Strict as Map
@@ -77,7 +78,7 @@ import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, v
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
-import Syzygy.Linear.SmithNormalForm (SNF(..), smithNormalForm, verifySNF, swapCols, scaleCol, addColMultiple)
+import Syzygy.Linear.SmithNormalForm (SNF(..), smithNormalForm, invariantFactors, verifySNF, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
@@ -626,6 +627,45 @@ main = do
   assertTest "Smith verifier accepts signed unimodular and empty rectangular witnesses"
     (verifySNF negative (SNF (Matrix 2 2 [[1,0],[0,2]]) (Matrix 2 2 [[-1,0],[0,1]]) ident2) &&
      verifySNF (Matrix 0 3 []) (SNF (Matrix 0 3 []) (matIdentity 0) (matIdentity 3)))
+
+  -- Independent literal minors via the Leibniz formula, not the reduction.
+  let choose k xs = filter ((== k) . length) (subsequences xs)
+      literalDet rows =
+        let n = length rows
+            sign p = if even (length [(i,j) | i <- [0..n-1], j <- [i+1..n-1], p !! i > p !! j]) then 1 else -1
+        in sum [sign p * product [rows !! i !! (p !! i) | i <- [0..n-1]]
+                | p <- permutations [0..n-1]]
+      literalFactors (Matrix r c rows) =
+        let minorGCD k = foldl gcd 0
+              [abs (literalDet [[rows !! i !! j | j <- cs] | i <- rs])
+               | rs <- choose k [0..r-1], cs <- choose k [0..c-1]]
+            divisors = 1 : takeWhile (> 0) (map minorGCD [1..min r c])
+        in zipWith div (drop 1 divisors) divisors
+      allMatrices r c vals =
+        [Matrix r c [take c (drop (i*c) flat) | i <- [0..r-1]]
+         | flat <- sequence (replicate (r*c) vals)]
+      literalCases =
+        allMatrices 2 2 [-3..3] ++ allMatrices 2 3 [-1..1] ++ allMatrices 3 2 [-1..1] ++
+        allMatrices 3 3 [0,1] ++ allMatrices 1 3 [-3..3] ++ allMatrices 3 1 [-3..3] ++
+        [Matrix 0 3 [], Matrix 3 0 [[],[],[]]]
+      validSmith a =
+        let witness = smithNormalForm a
+        in verifySNF a witness && invariantFactors witness == literalFactors a
+      remainderInput = Matrix 2 2 [[2,3],[0,0]] :: Matrix Integer
+      nondividingInput = Matrix 2 2 [[2,0],[0,3]] :: Matrix Integer
+  nonProgress <- timeout 2000000 (evaluate (validSmith remainderInput))
+  assertTest "Smith Euclidean remainder swap terminates (2,3)" (nonProgress == Just True)
+  assertTest "Smith trailing divisibility repairs diag(2,3) to (1,6)"
+    (validSmith nondividingInput && invariantFactors (smithNormalForm nondividingInput) == [1,6])
+  allSmall <- timeout 20000000 (evaluate (length literalCases == 5059 && all validSmith literalCases))
+  assertTest "Smith factors and transformation witnesses match 5059 literal integer minor oracles" (allSmall == Just True)
+  let boundedGood = Matrix 2 2 [[2,3],[0,0]] :: Matrix Int64
+      unrepresentable = Matrix 1 1 [[minBound :: Int64]]
+  assertTest "Smith bounded integral decomposition preserves exact representable witnesses"
+    (verifySNF boundedGood (smithNormalForm boundedGood))
+  boundedError <- try (evaluate (smithNormalForm unrepresentable)) :: IO (Either ErrorCall (SNF Int64))
+  assertTest "Smith rejects an unrepresentable positive invariant factor"
+    (case boundedError of Left _ -> True; Right _ -> False)
 
   -- Group 5: Groebner Bases (Buchberger, F4, F5)
   putStrLn "\n--- [Group 5/10] Groebner Bases & Elimination ---"
