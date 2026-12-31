@@ -58,7 +58,7 @@ data F4Stats = F4Stats
   , f4PairsProcessed    :: !Int  -- ^ Total critical pairs selected
   , f4MacaulayRows      :: !Int  -- ^ Peak rows in a Macaulay matrix
   , f4MacaulayCols      :: !Int  -- ^ Peak columns (monomials) in a Macaulay matrix
-  , f4ZeroReductions    :: !Int  -- ^ Rows reducing to 0 during matrix elimination
+  , f4ZeroReductions    :: !Int  -- ^ Sum of input row count minus matrix rank across rounds
   , f4NewGenerators     :: !Int  -- ^ New monic generators extracted from reduced matrices
   } deriving (Eq, Show, Generic)
 
@@ -231,14 +231,19 @@ f4WithStats inputPolys =
                -- Step 4: Extract New Generators
                newGenerators = extractF4NewGenerators lPolys reducedMat colMonomials
                monicNew = [ monicPoly g | g <- newGenerators, not (isZeroPoly g) ]
+               -- Every processed matrix contributes shape and rank loss,
+               -- regardless of whether its surviving pivots improve the basis.
+               -- Distinct pivot columns count the rank of the input rows.
+               stats' = stats
+                 { f4Rounds = f4Rounds stats + 1
+                 , f4PairsProcessed = f4PairsProcessed stats + length selectedPairs
+                 , f4MacaulayRows = max (f4MacaulayRows stats) (length lPolys)
+                 , f4MacaulayCols = max (f4MacaulayCols stats) (length colMonomials)
+                 , f4ZeroReductions = f4ZeroReductions stats + length lPolys - Map.size reducedPivots
+                 , f4NewGenerators = f4NewGenerators stats + length monicNew
+                 }
            in if null monicNew
-              then
-                let stats' = stats
-                      { f4Rounds = f4Rounds stats + 1
-                      , f4PairsProcessed = f4PairsProcessed stats + length selectedPairs
-                      , f4ZeroReductions = f4ZeroReductions stats + length selectedPairs
-                      }
-                in loop basis sugars remainingQueue stats'
+              then loop basis sugars remainingQueue stats'
               else
                 let updateWithGen (currB, currS, currQ) g =
                       let gIdx = length currB
@@ -247,11 +252,4 @@ f4WithStats inputPolys =
                       in (currB ++ [g], currS ++ [gSugar], q')
                     (newBasis, newSugars, newQueue) =
                       foldl updateWithGen (basis, sugars, remainingQueue) monicNew
-                    stats' = stats
-                      { f4Rounds = f4Rounds stats + 1
-                      , f4PairsProcessed = f4PairsProcessed stats + length selectedPairs
-                      , f4MacaulayRows = max (f4MacaulayRows stats) (length lPolys)
-                      , f4MacaulayCols = max (f4MacaulayCols stats) (length colMonomials)
-                      , f4NewGenerators = f4NewGenerators stats + length monicNew
-                      }
                 in loop newBasis newSugars newQueue stats'
