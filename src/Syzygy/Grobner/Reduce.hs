@@ -9,8 +9,11 @@ module Syzygy.Grobner.Reduce
   , isReducedGrobnerBasis
   ) where
 
+import Data.List (sortBy)
+import Syzygy.Monomial.Order (MonomialOrder(..))
 import Syzygy.Monomial.Sparse
-  ( sparseDivides
+  ( compareSparse
+  , sparseDivides
   )
 import Syzygy.Polynomial.Base
   ( Term(..)
@@ -19,6 +22,9 @@ import Syzygy.Polynomial.Base
   , polyTerms
   , leadingTerm
   , leadingMonomial
+  , polyOrder
+  , polyVarCount
+  , reorderPoly
   )
 import Syzygy.Polynomial.Arithmetic (monicPoly)
 import Syzygy.Polynomial.Division (fullReduction)
@@ -57,8 +63,16 @@ minimalGrobnerBasis rawBasis =
 reducedGrobnerBasis :: forall c. (Eq c, Fractional c) => [Poly c] -> [Poly c]
 reducedGrobnerBasis rawBasis =
   let minimal = minimalGrobnerBasis rawBasis
-  in go minimal []
+  in sortBy compareLeading (go minimal [])
   where
+    -- A reduced basis is a set, but the public result is a list. Use its
+    -- actual term order for a deterministic serialization of that set.
+    compareLeading p q =
+      case (leadingMonomial p, leadingMonomial q) of
+        (Just lp, Just lq) ->
+          compareSparse (polyOrder p) (max (polyVarCount p) (polyVarCount q)) lq lp
+        _ -> EQ
+
     go [] processed = reverse processed
     go (g:gs) processed =
       let otherDivisors = processed ++ gs
@@ -78,11 +92,12 @@ canonicalGroebnerBasis inputPolys =
 
 -- | Tests ideal equality: checks whether two polynomial systems generate the exact same ideal:
 -- <f_1, ..., f_k> == <g_1, ..., g_m>.
--- Holds if and only if their canonical reduced Groebner bases are identical!
+-- Both systems are first expressed in the same admissible ordering, so
+-- different presentation orders do not affect ideal equality.
 idealEquality :: (Eq c, Fractional c) => [Poly c] -> [Poly c] -> Bool
 idealEquality sys1 sys2 =
-  let gb1 = canonicalGroebnerBasis sys1
-      gb2 = canonicalGroebnerBasis sys2
+  let gb1 = canonicalGroebnerBasis (map (reorderPoly DegRevLex) sys1)
+      gb2 = canonicalGroebnerBasis (map (reorderPoly DegRevLex) sys2)
   in gb1 == gb2
 
 -- | Tests if a given basis satisfies all conditions of a reduced Groebner basis.
