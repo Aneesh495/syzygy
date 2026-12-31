@@ -36,6 +36,7 @@ import Syzygy.Polynomial.Base (Poly(..))
 import Syzygy.Polynomial.Parser (parsePoly, defaultVarNames)
 import Syzygy.Polynomial.Pretty (prettyUnicode)
 import Syzygy.Grobner.Buchberger (buchberger)
+import Syzygy.Grobner.F4 (f4)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution)
 import Syzygy.Resolution.Minimization (minimizeComplex)
@@ -98,6 +99,7 @@ printUsage = putStrLn $ unlines
   , "Options:"
   , "  --order <lex|deglex|grevlex>  Set monomial ordering (default: grevlex)"
   , "  --vars x,y,z                  Set variable names (default: x,y,z,w)"
+  , "  --algorithm <buchberger|f4>   Groebner solver (default: buchberger)"
   ]
 
 -- | Bounded exact integer Smith decomposition for reproducible CLI use.
@@ -167,18 +169,49 @@ parseOptions args = go DegRevLex (take 4 defaultVarNames) [] args
                   [] -> []
                   (_:xs) -> splitCommas xs
 
+-- | Select an explicit solver without allowing silent algorithm fallback.
+data GroebnerAlgorithm = BuchbergerAlgorithm | F4Algorithm
+
+algorithmName :: GroebnerAlgorithm -> String
+algorithmName BuchbergerAlgorithm = "buchberger"
+algorithmName F4Algorithm = "f4"
+
+selectGrobnerAlgorithm :: [String] -> Either String (GroebnerAlgorithm, [String])
+selectGrobnerAlgorithm = go Nothing []
+  where
+    go selected acc [] =
+      Right (maybe BuchbergerAlgorithm id selected, reverse acc)
+    go _ _ ["--algorithm"] = Left "--algorithm requires buchberger or f4"
+    go (Just _) _ ("--algorithm" : _ : _) = Left "--algorithm may be specified only once"
+    go Nothing acc ("--algorithm" : value : rest) =
+      case map toLower value of
+        "buchberger" -> go (Just BuchbergerAlgorithm) acc rest
+        "f4" -> go (Just F4Algorithm) acc rest
+        _ -> Left ("unknown --algorithm '" ++ value ++ "'; expected buchberger or f4")
+    go selected acc (arg : rest)
+      | "--algorithm=" `isPrefixOf` arg =
+          Left "use --algorithm followed by buchberger or f4"
+      | otherwise = go selected (arg : acc) rest
+
 -- | Batch execution: computes and prints reduced Groebner basis.
 runGrobner :: [String] -> IO ()
-runGrobner args = do
-  let (ord, vars, polyStrs) = parseOptions args
-  if null polyStrs
-    then putStrLn "Error: No polynomials provided for Groebner basis computation." >> exitFailure
-    else case mapM (parsePoly ord vars) polyStrs of
-           Left err -> putStrLn ("Parse error: " ++ err) >> exitFailure
-           Right (polys :: [Poly Rat]) -> do
-             let gb = reducedGrobnerBasis (buchberger polys)
-             putStrLn "\ESC[1mReduced Groebner Basis:\ESC[0m"
-             mapM_ (\(i, g) -> putStrLn $ "  g_" ++ show (i :: Int) ++ " = " ++ prettyUnicode vars g) (zip [1..] gb)
+runGrobner args =
+  case selectGrobnerAlgorithm args of
+    Left err -> hPutStrLn stderr ("Error: " ++ err) >> exitFailure
+    Right (algorithm, remaining) -> do
+      let (ord, vars, polyStrs) = parseOptions remaining
+      if null polyStrs
+        then putStrLn "Error: No polynomials provided for Groebner basis computation." >> exitFailure
+        else case mapM (parsePoly ord vars) polyStrs of
+               Left err -> putStrLn ("Parse error: " ++ err) >> exitFailure
+               Right (polys :: [Poly Rat]) -> do
+                 let raw = case algorithm of
+                             BuchbergerAlgorithm -> buchberger polys
+                             F4Algorithm -> f4 polys
+                     gb = reducedGrobnerBasis raw
+                 putStrLn ("Algorithm: " ++ algorithmName algorithm)
+                 putStrLn "\ESC[1mReduced Groebner Basis:\ESC[0m"
+                 mapM_ (\(i, g) -> putStrLn $ "  g_" ++ show (i :: Int) ++ " = " ++ prettyUnicode vars g) (zip [1..] gb)
 
 -- | Batch execution: computes minimal resolution, Betti table, and homological invariants.
 runBetti :: [String] -> IO ()
