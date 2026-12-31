@@ -16,3 +16,37 @@ For example, f=x^2-y and g=xy-1 yield rows x^2*y-y^2 and x^2*y-x, whose differen
 For P selected pairs and M distinct monomials encountered, preprocessing preserves up to 2P initial rows and at most M additional reducer rows. Leading coverage is a balanced set; reducer lookup still scans the basis in the worst case, and matrix elimination may grow support substantially. No asymptotic or measured runtime improvement is asserted for the full solver.
 
 Run `cabal test syzygy-test --test-show-details=direct` for the native row-space and rational ideal checks.
+
+
+## Matrix work and rank-loss statistics
+
+A round selects one sugar-degree batch of critical pairs, constructs the
+symbolically closed Macaulay matrix and eliminates it over the coefficient
+field. Let R be its input row count, C its distinct monomial column count,
+and r the number of distinct surviving pivot columns. Echelon elimination
+preserves rank, so r is the rank of the input matrix and R-r is the number
+of rows discarded as zero (including repeated input rows).
+
+The `f4WithStats` counters therefore have distinct meanings:
+
+- Rounds and pairs count every selected batch and every pair in those batches.
+- Peak rows and columns take the maximum input dimensions over **all** rounds,
+  including a round that produces no new basis generator.
+- Zero reductions sum R-r across those rounds; this is row redundancy, not
+  the number of critical pairs with a zero S-polynomial.
+- New generators count the nonzero monic rows actually accepted after
+  leading-monomial filtering.
+
+For the two proportional inputs x^2-y and 2(x^2-y), monic normalization
+makes both inputs equal. Their noncoprime leading monomials select one pair.
+The two shifted rows form a 2 by 2 matrix of rank one, so the expected
+statistics are one round, one pair, two peak rows, two peak columns, one
+zero reduction and zero new generators. By contrast, inputs x and y have
+coprime leading monomials and require no matrix round at all.
+
+The native test reconstructs the selected round sequence without reading
+the production counters and computes each matrix rank independently using
+dense rational elimination. Productive and redundant rounds, reversed
+inputs, zeros and repeated generators are checked alongside ideal equality.
+These counters describe algebraic work; they are not elapsed-time,
+allocation or end-to-end performance measurements.
