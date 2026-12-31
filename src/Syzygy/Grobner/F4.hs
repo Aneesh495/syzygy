@@ -76,26 +76,26 @@ symbolicPreprocessing selectedPairs basis =
   let initialL = concatMap getPairGenerators selectedPairs
       initialM = foldl (\s p -> Set.union s (Set.fromList (map getM (polyTerms p))))
                        Set.empty initialL
-  in loop (Map.fromList [ (leadingM p, p) | p <- initialL ]) initialM Set.empty
+      -- The two shifts of a critical pair share an LCM leading monomial.
+      -- Their distinct tails are precisely the information elimination needs.
+      -- Coverage of leading monomials is separate from the row space.
+      initialLeading = Set.fromList [lm | p <- initialL, Just lm <- [leadingMonomial p]]
+  in loop (reverse initialL) initialLeading initialM Set.empty
   where
     getM (Term _ m) = m
-    leadingM p = case leadingMonomial p of
-      Just m  -> m
-      Nothing -> SparseMonomial Map.empty
-
     getPairGenerators cp =
       let p1 = cpPoly1 cp
           p2 = cpPoly2 cp
           (_, t1, t2) = sPolynomialWithMultipliers p1 p2
       in [ mulTermPoly t1 p1, mulTermPoly t2 p2 ]
 
-    loop !polyMap !unprocessedM !processedM
-      | Set.null unprocessedM = Map.elems polyMap
+    loop !rows !covered !unprocessedM !processedM
+      | Set.null unprocessedM = reverse rows
       | otherwise =
           let (m, restM) = Set.deleteFindMin unprocessedM
               processedM' = Set.insert m processedM
-          in if Map.member m polyMap
-             then loop polyMap restM processedM'
+          in if Set.member m covered
+             then loop rows covered restM processedM'
              else
                case findReductor m basis of
                  Just reductor ->
@@ -106,10 +106,10 @@ symbolicPreprocessing selectedPairs basis =
                        shiftedReductor = mulTermPoly (Term 1 quotM) reductor
                        newMonomials = Set.fromList [ getM t | t <- polyTerms shiftedReductor ]
                        newUnprocessed = Set.difference (Set.union restM newMonomials) processedM'
-                       polyMap' = Map.insert m shiftedReductor polyMap
-                   in loop polyMap' newUnprocessed processedM'
+                       covered' = Set.insert m covered
+                   in loop (shiftedReductor : rows) covered' newUnprocessed processedM'
                  Nothing ->
-                   loop polyMap restM processedM'
+                   loop rows covered restM processedM'
 
     findReductor m bs =
       case [ g | g <- bs, not (isZeroPoly g),

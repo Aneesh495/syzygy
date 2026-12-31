@@ -83,7 +83,10 @@ import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVe
 import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (SNF(..), SNFVerificationError(..), smithNormalForm, invariantFactors, verifySNF, verifySNFDetailed, swapCols, scaleCol, addColMultiple)
-import Syzygy.Grobner.Buchberger (buchberger)
+import Syzygy.Grobner.Buchberger (buchberger, isGrobnerBasis)
+import Syzygy.Grobner.F4 (f4, symbolicPreprocessing, buildMacaulayMatrix, extractF4NewGenerators)
+import Syzygy.Grobner.SPolynomial (makeCriticalPair, sPolynomial)
+import Syzygy.Polynomial.Division (normalForm)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
 import Syzygy.Resolution.Minimization (minimizeComplex)
@@ -756,6 +759,40 @@ main = do
 
   let redGB = reducedGrobnerBasis gbTwisted
   assertTest "Reduced Groebner basis uniqueness" (length redGB >= 2)
+
+
+  -- Both shifted rows have the same leading monomial, but distinct tails.
+  let pairLeft = subPoly (powPoly x 2) y
+      pairRight = subPoly (mulPoly x y) (Poly [Term (rat 1 1) (fromDenseList [])] DegRevLex)
+      pair = makeCriticalPair 0 1 pairLeft pairRight 2 2
+      shiftedRows = symbolicPreprocessing [pair] [pairLeft, pairRight]
+      (pairMatrix, pairColumns) = buildMacaulayMatrix shiftedRows
+      freshRows = extractF4NewGenerators shiftedRows pairMatrix pairColumns
+      literalS = subPoly x (powPoly y 2)
+  assertTest "F4 retains two distinct rows of a shared leading monomial"
+    (length shiftedRows >= 2 &&
+     any (\a -> any (\b -> subPoly a b == literalS) shiftedRows) shiftedRows &&
+     any (\p -> isZeroPoly (normalForm literalS [p])) freshRows)
+  let one = Poly [Term (rat 1 1) (fromDenseList [])] DegRevLex
+      checkPairFamily a b =
+        let left = subPoly (powPoly x 2) (scalePoly a y)
+            right = subPoly (mulPoly x y) (scalePoly b one)
+            third = subPoly (powPoly y 2) (scalePoly (b/a) x)
+            reference = [left,right,third]
+            check input =
+              let gb = f4 input
+                  direct = buchberger input
+              in isGrobnerBasis gb && all (\p -> isZeroPoly (normalForm p gb)) reference &&
+                 all (\p -> isZeroPoly (normalForm p reference)) gb &&
+                 all (\p -> isZeroPoly (normalForm p direct)) gb &&
+                 all (\p -> isZeroPoly (normalForm p gb)) direct
+        in isGrobnerBasis reference &&
+           sPolynomial left right == scalePoly (-a) third &&
+           check [left,right] && check [right,left] &&
+           check [Poly [] DegRevLex,left,right,left]
+  pairCampaign <- timeout 10000000 (evaluate
+    (and [checkPairFamily (rat a 2) (rat b 3) | a <- [-3,-1,1,3], b <- [-4..4]]))
+  assertTest "F4 matches 108 signed rational two-generator ideal controls" (pairCampaign == Just True)
 
   -- Group 6: Graded Free Resolutions & Betti Tables
   putStrLn "\n--- [Group 6/10] Graded Free Resolutions & Syzygy Theory ---"
