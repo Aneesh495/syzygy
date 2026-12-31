@@ -65,6 +65,7 @@ import Syzygy.Polynomial.Base
   ( Poly(..)
   , Term(..)
   , isZeroPoly
+  , polyDegree
   , reorderPoly
   )
 import Syzygy.Polynomial.Arithmetic
@@ -72,6 +73,7 @@ import Syzygy.Polynomial.Arithmetic
   , subPoly
   , mulPoly
   , scalePoly
+  , monicPoly
   , powPoly
   , polyDerivative
   , evalPoly
@@ -81,12 +83,13 @@ import Syzygy.UI.VarietyVisualizer (taubinDistance3D)
 import Syzygy.Polynomial.Parser (parsePolyDefault)
 import Syzygy.Linear.Vector (vecFromList, Vector(..), vecIndex, denseToSparse, vecScale, vecAdd, vecSub, vecZero, vecDot, svecFromList, svecToList, svecToDense, svecScale, SparseVector(..), svecIndex, svecZero, svecAdd, svecDot)
 import Syzygy.Linear.Matrix (matFromRows, integerCharacteristicPolynomial, matVecMul, Matrix(..), matZero, matIdentity, matAdd, matSub, matTranspose, matMul, matFromCols, subMatrix, minorMatrix, swapRows, scaleRow, addRowMultiple)
-import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul)
+import Syzygy.Linear.SparseMatrix (COO(..), CSR(..), smatFromCOO, smatToCOO, smatGet, smatScale, smatZero, smatRows, smatCols, smatFromCSR, smatToCSR, smatMul, sparseGaussianElimination)
 import Syzygy.Linear.Gaussian (rref, matRank, RankMinorWitness(..), MinorRankProfile(..), minorRankProfile, rankTwoDeterminantWitness, signedLatticeTupleCount, orderedLatticeTupleCount)
 import Syzygy.Linear.SmithNormalForm (SNF(..), SNFVerificationError(..), smithNormalForm, invariantFactors, verifySNF, verifySNFDetailed, swapCols, scaleCol, addColMultiple)
 import Syzygy.Grobner.Buchberger (buchberger, isGrobnerBasis)
-import Syzygy.Grobner.F4 (f4, symbolicPreprocessing, buildMacaulayMatrix, extractF4NewGenerators)
-import Syzygy.Grobner.SPolynomial (makeCriticalPair, sPolynomial)
+import Syzygy.Grobner.F4 (f4, f4WithStats, F4Stats(..), emptyF4Stats, symbolicPreprocessing, buildMacaulayMatrix, extractF4NewGenerators)
+import Syzygy.Grobner.SPolynomial (CriticalPair(..), makeCriticalPair, sPolynomial)
+import Syzygy.Grobner.Criteria (updatePairSetGebauerMoller, sortPairsBySugar)
 import Syzygy.Polynomial.Division (normalForm)
 import Syzygy.Grobner.Reduce (reducedGrobnerBasis, canonicalGroebnerBasis, idealEquality)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
@@ -794,6 +797,64 @@ main = do
   pairCampaign <- timeout 10000000 (evaluate
     (and [checkPairFamily (rat a 2) (rat b 3) | a <- [-3,-1,1,3], b <- [-4..4]]))
   assertTest "F4 matches 108 signed rational two-generator ideal controls" (pairCampaign == Just True)
+
+  -- The pair of proportional, noncoprime inputs produces an actual 2x2
+  -- rank-one matrix but no new generator. Peak shape still counts.
+  let duplicate = scalePoly 2 pairLeft
+      duplicatePair = makeCriticalPair 0 1 pairLeft duplicate 2 2
+      duplicateRows = symbolicPreprocessing [duplicatePair] [pairLeft, duplicate]
+      (duplicateMatrix, duplicateColumns) = buildMacaulayMatrix duplicateRows
+      (duplicatePivots, _) = sparseGaussianElimination duplicateMatrix
+      (_, duplicateStats) = f4WithStats [pairLeft, duplicate]
+      literalDuplicateStats = F4Stats 1 1 2 2 1 0
+      denseRank m = matRank (matFromRows
+        [[smatGet m i j | j <- [0..smatCols m - 1]] | i <- [0..smatRows m - 1]])
+  assertTest "F4 records shape and rank loss even without a new generator"
+    (smatRows duplicateMatrix == 2 && smatCols duplicateMatrix == 2 &&
+     length duplicateColumns == 2 && denseRank duplicateMatrix == 1 &&
+     Map.size duplicatePivots == 1 && duplicateStats == literalDuplicateStats)
+  assertTest "F4 coprime and empty inputs have no matrix statistics"
+    (all ((== emptyF4Stats) . snd . f4WithStats)
+       [[], [pairLeft], [x,y], [Poly [] DegRevLex]])
+
+  -- Reconstruct the actual sequence of symbolic matrices independently of
+  -- f4WithStats. Dense elimination computes rank, while the ordinary
+  -- symbolic generator extraction and pair criteria choose the next round.
+  -- This oracle never reads the production counters.
+  let referenceStats input =
+        let normalized = map monicPoly (filter (not . isZeroPoly) input)
+            addOne (basis,sugars,queue) g =
+              let deg = polyDegree g
+                  pairs = updatePairSetGebauerMoller basis sugars g (length basis) deg queue
+              in (basis ++ [g], sugars ++ [deg], pairs)
+            (initialBasis, initialSugars, initialPairs) =
+              foldl addOne ([],[],[]) normalized
+            countRounds basis sugars queue (rounds,pairs,rows,cols,zeros,gens) =
+              case sortPairsBySugar queue of
+                [] -> F4Stats rounds pairs rows cols zeros gens
+                first:rest ->
+                  let (batch,remaining) = span ((== cpSugar first) . cpSugar) rest
+                      selected = first:batch
+                      inputRows = symbolicPreprocessing selected basis
+                      (matrix,columns) = buildMacaulayMatrix inputRows
+                      extracted = map monicPoly (filter (not . isZeroPoly)
+                        (extractF4NewGenerators inputRows matrix columns))
+                      (nextBasis,nextSugars,nextPairs) = foldl addOne (basis,sugars,remaining) extracted
+                      r = smatRows matrix
+                      c = smatCols matrix
+                      lost = r - denseRank matrix
+                  in countRounds nextBasis nextSugars nextPairs
+                       (rounds+1,pairs+length selected,max rows r,max cols c,zeros+lost,gens+length extracted)
+        in countRounds initialBasis initialSugars initialPairs (0,0,0,0,0,0)
+      statInputs = [[pairLeft,pairRight], [pairRight,pairLeft],
+                    [pairLeft,duplicate,pairRight], [pairLeft,pairRight,duplicate],
+                    [duplicate,pairLeft], [x,y], [Poly [] DegRevLex,pairLeft,pairRight]]
+      checkStats input =
+        let (basis, stats) = f4WithStats input
+        in stats == referenceStats input && idealEquality input basis &&
+           f4NewGenerators stats == length basis - length (filter (not . isZeroPoly) input)
+  assertTest "F4 round metrics match independent dense matrix ranks across productive and redundant rounds"
+    (all checkStats statInputs && f4NewGenerators (snd (f4WithStats [pairLeft,pairRight])) > 0)
 
   -- A reduced basis is a set, but public serialization is a list.
   let unit = Poly [Term (rat 1 1) (fromDenseList [])] DegRevLex
