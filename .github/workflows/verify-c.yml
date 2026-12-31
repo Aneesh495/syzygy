@@ -14,6 +14,7 @@ on:
       - 'python/test_verify_systems.py'
       - 'tools/package_smith_source.py'
       - 'tools/verify_smith_cli.py'
+      - 'tools/verify_grobner_cli.py'
       - 'README.md'
       - '.github/workflows/verify-c.yml'
   push:
@@ -30,6 +31,7 @@ on:
       - 'python/test_verify_systems.py'
       - 'tools/package_smith_source.py'
       - 'tools/verify_smith_cli.py'
+      - 'tools/verify_grobner_cli.py'
       - 'README.md'
       - '.github/workflows/verify-c.yml'
 
@@ -85,6 +87,9 @@ jobs:
       - name: Run native Haskell tests
         if: ${{ always() && steps.solver-build.outcome == 'success' }}
         run: cabal test syzygy-test --test-show-details=direct
+
+      - name: Verify explicit Groebner algorithm dispatch and exact rational outputs
+        run: python3 tools/verify_grobner_cli.py bin/syzygy
 
       - name: Verify exact Smith CLI and relocated source capsule
         run: |
