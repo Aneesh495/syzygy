@@ -357,6 +357,10 @@ Features:
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
 
 
+### Explicit Gröbner solver selection
+
+The native CLI accepts `grobner --algorithm f4` or `--algorithm buchberger` (default). See [exact rational solver acceptance](docs/GROEBNER_CLI.md) for reproducible examples.
+
 ### Exact integer Smith form
 
 The native solver also exposes its canonical integer Smith decomposition and
