@@ -65,6 +65,7 @@ import Syzygy.Polynomial.Base
   ( Poly(..)
   , Term(..)
   , isZeroPoly
+  , reorderPoly
   )
 import Syzygy.Polynomial.Arithmetic
   ( addPoly
@@ -87,7 +88,7 @@ import Syzygy.Grobner.Buchberger (buchberger, isGrobnerBasis)
 import Syzygy.Grobner.F4 (f4, symbolicPreprocessing, buildMacaulayMatrix, extractF4NewGenerators)
 import Syzygy.Grobner.SPolynomial (makeCriticalPair, sPolynomial)
 import Syzygy.Polynomial.Division (normalForm)
-import Syzygy.Grobner.Reduce (reducedGrobnerBasis)
+import Syzygy.Grobner.Reduce (reducedGrobnerBasis, canonicalGroebnerBasis, idealEquality)
 import Syzygy.Resolution.FreeResolution (freeResolution, verifyComplex, ChainComplex(..))
 import Syzygy.Resolution.Minimization (minimizeComplex)
 import Syzygy.Resolution.Betti (computeBettiTable, BettiTable(..))
@@ -793,6 +794,25 @@ main = do
   pairCampaign <- timeout 10000000 (evaluate
     (and [checkPairFamily (rat a 2) (rat b 3) | a <- [-3,-1,1,3], b <- [-4..4]]))
   assertTest "F4 matches 108 signed rational two-generator ideal controls" (pairCampaign == Just True)
+
+  -- A reduced basis is a set, but public serialization is a list.
+  let unit = Poly [Term (rat 1 1) (fromDenseList [])] DegRevLex
+      affineX = subPoly x unit
+      affineY = subPoly y (scalePoly 2 unit)
+      affine = [affineX, affineY]
+      permuted = [affineY, Poly [] DegRevLex, affineX, affineY]
+  assertTest "Canonical basis lists are independent of generator order"
+    (canonicalGroebnerBasis (reverse affine) == canonicalGroebnerBasis affine &&
+     canonicalGroebnerBasis permuted == canonicalGroebnerBasis affine &&
+     canonicalGroebnerBasis affine == affine &&
+     idealEquality affine permuted)
+  crossOrder <- try (evaluate (idealEquality affine (map (reorderPoly Lex) (reverse affine)))) :: IO (Either ErrorCall Bool)
+  assertTest "Canonical ideal equality normalizes distinct presentation orders"
+    (either (const False) id crossOrder &&
+     not (idealEquality affine [affineX, subPoly y unit]) &&
+     idealEquality [unit] [scalePoly 2 unit,affineX] &&
+     idealEquality [] [Poly [] Lex] &&
+     not (idealEquality [] affine))
 
   -- Group 6: Graded Free Resolutions & Betti Tables
   putStrLn "\n--- [Group 6/10] Graded Free Resolutions & Syzygy Theory ---"
